@@ -136,9 +136,10 @@
       }
       if (ex && !exOk) hints.push('일반열차를 타세요 (급행은 안 서요)');
       const prev = n >= 2 ? name(st[st.length - 2], L) : '';
-      let prevEx = '';
+      let prevEx = '', nextEx = '';
+      if (exOk) { const ne = name(st.slice(1).find(x => ex.includes(name(x, L))), L); if (ne !== name(next, L)) nextEx = ne; }
       if (exOk) { const exs = st.slice(0, -1).filter(x => ex.includes(name(x, L))); const pe = name(exs[exs.length - 1], L); if (pe !== prev && pe !== name(board, L)) prevEx = pe; }
-      return { line: L, busNo: '', dir: name(next, L), next: name(next, L), prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
+      return { line: L, busNo: '', dir: name(next, L), next: name(next, L), nextEx, prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
 
@@ -172,7 +173,7 @@
     if (!prevOf.has(b)) return null;
     const st = []; for (let x = b; x; x = prevOf.get(x)) st.unshift(x);
     const leg = toLegs([{ line, stations: st }])[0];
-    return { next: leg.next, prev: leg.prev, prevEx: leg.prevEx };
+    return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx };
   }
   window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, name };
 })();

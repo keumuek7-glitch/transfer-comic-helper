@@ -192,14 +192,14 @@ function buildPanels(way, key) {
     const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
     const strip = [];
     const auto = L.bus ? null : ROUTER.lineStops(leg.line, board, leg.off);
-    if (auto) Object.assign(leg, { next: auto.next, prev: auto.prev, prevEx: auto.prevEx });
-    else { leg.next = ''; leg.prev = ''; leg.prevEx = ''; }
+    if (auto) Object.assign(leg, { next: auto.next, nextEx: auto.nextEx, prev: auto.prev, prevEx: auto.prevEx });
+    else { leg.next = ''; leg.nextEx = ''; leg.prev = ''; leg.prevEx = ''; }
     if (!leg.next && leg.off) strip.push({ k: '내려요!', v: bare(leg.off), off: true });
     if (leg.next) {
       if (!leg.off || leg.next === leg.off) strip.push({ k: '바로 다음 역에서 내려요!', v: bare(leg.next), off: true });
       else {
-        if (leg.prev && leg.prev !== leg.next) strip.push({ k: '탄 다음 역', v: bare(leg.next) }, { k: '내리기 전 역', v: bare(leg.prev), s: leg.prevEx ? `급행은 ${bare(leg.prevEx)}` : '' });
-        else strip.push({ k: '탄 다음 역', v: bare(leg.next) });
+        if (leg.prev && leg.prev !== leg.next) strip.push({ k: '탄 다음 역', v: bare(leg.next), s: !leg.nextEx ? '' : bare(leg.nextEx) === bare(leg.off) ? '급행은 바로 내려요' : `급행은 ${bare(leg.nextEx)}` }, { k: '내리기 전 역', v: bare(leg.prev), s: leg.prevEx ? `급행은 ${bare(leg.prevEx)}` : '' });
+        else strip.push({ k: '탄 다음 역', v: bare(leg.next), s: !leg.nextEx ? '' : bare(leg.nextEx) === bare(leg.off) ? '급행은 바로 내려요' : `급행은 ${bare(leg.nextEx)}` });
         strip.push({ k: '내려요!', v: bare(leg.off), off: true });
       }
     }
