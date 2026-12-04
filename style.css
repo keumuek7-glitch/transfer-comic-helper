@@ -63,3 +63,4 @@ details.each { margin-top: 16px; } details.each summary { font-size: 19px; font-
 .press-bar { position: sticky; top: 0; background: #fee500; padding: 12px 14px; font-size: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .press-bar button { margin-left: auto; }
 #press img { width: 100%; display: block; margin-bottom: 12px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+button.big.each-btn { margin-top: 10px; background: #fff3b0; }

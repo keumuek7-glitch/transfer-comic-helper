@@ -124,6 +124,7 @@ document.addEventListener('click', e => {
   if (act === 'shareGo') shareFiles(panelsMade.filter(p => p.way === 'go'));
   if (act === 'shareBack') shareFiles(panelsMade.filter(p => p.way === 'back'));
   if (act === 'shareAll') shareLong();
+  if (act === 'shareEach') shareFiles(panelsMade);
   if (act === 'saveLong' && longImage) { downloadBlob(longImage.blob, longImage.file.name); showPressSave([longImage.blob]); }
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
@@ -279,6 +280,7 @@ async function make() {
   longImage = { blob: longBlob, file: new File([longBlob], '환승만화_한장.jpg', { type: 'image/jpeg' }) };
   const lp = $('#long-preview');
   lp.innerHTML = ''; const li = new Image(); li.src = URL.createObjectURL(longBlob); li.alt = '세로로 이어 붙인 만화 전체'; lp.appendChild(li);
+  document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
 }
