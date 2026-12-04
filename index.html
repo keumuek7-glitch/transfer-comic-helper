@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>환승 만화 도우미</title>
+<meta name="description" content="부모님 길 안내를 큰 글씨 네 컷 만화로 만들어 카톡·문자로 보내세요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>환승 만화 도우미</h1>
+  <p>출발역과 도착역만 넣으면, 갈 때·올 때 <b>큰 글씨 환승 만화</b>를 만들어 드려요. 컷마다 사진으로 저장하거나 카톡·문자로 바로 보낼 수 있어요.</p>
+  <div class="row">
+    <button class="ghost" data-act="example">예시 보기 (수지구청 ↔ 영등포)</button>
+    <button class="ghost danger" data-act="clear">모두 지우기</button>
+  </div>
+</header>
+
+<main>
+  <section class="way finder">
+    <h2>1. 어디서 어디로 가세요?</h2>
+    <label>출발역 (집 근처 역)
+      <input id="f-from" list="station-list" placeholder="예: 수지구청" autocomplete="off">
+    </label>
+    <label>도착역 (가실 곳 근처 역)
+      <input id="f-to" list="station-list" placeholder="예: 영등포" autocomplete="off">
+    </label>
+    <datalist id="station-list"></datalist>
+    <button class="big make" data-act="find">환승 경로 자동으로 찾기</button>
+    <p class="small">수도권 지하철·전철 24개 노선(버스 제외)의 역 순서로 갈아타기가 가장 적은 길을 찾아, 갈 때·올 때 만화를 바로 만들어요.</p>
+    <div id="summary"></div>
+  </section>
+
+  <!-- 경로 데이터 보관용(화면에 보이지 않음). 버스 수동 입력은 사용자 결정으로 뺐다. -->
+  <div id="manual" hidden>
+
+  <section class="way" id="go">
+    <h2><span class="tag go">갈 때</span></h2>
+    <label>출발역 (집 근처)
+      <input id="go-start" data-top="go.start" placeholder="예: 수지구청">
+    </label>
+    <div id="go-legs"></div>
+    <button class="add" data-act="add" data-way="go">+ 갈아타는 구간 추가</button>
+    <div class="arrive">
+      <label>도착해서 갈 곳 (선택)<input id="go-place" data-top="go.place" placeholder="예: ○○병원"></label>
+      <label>나갈 출구 번호 (선택)<input id="go-exit" data-top="go.exit" placeholder="예: 3" inputmode="numeric"></label>
+      <label>마지막 한마디 (선택)<input id="go-note" data-top="go.note" placeholder="예: 3번 출구 나와서 바로 앞 건물이에요"></label>
+    </div>
+  </section>
+
+  <section class="way" id="back">
+    <h2><span class="tag back">올 때</span></h2>
+    <button class="ghost" data-act="reverse">갈 때 경로를 거꾸로 채우기</button>
+    <label>출발역
+      <input id="back-start" data-top="back.start" placeholder="예: 영등포">
+    </label>
+    <div id="back-legs"></div>
+    <button class="add" data-act="add" data-way="back">+ 갈아타는 구간 추가</button>
+    <div class="arrive">
+      <label>도착해서 갈 곳 (선택)<input id="back-place" data-top="back.place" placeholder="예: 집"></label>
+      <label>나갈 출구 번호 (선택)<input id="back-exit" data-top="back.exit" placeholder="예: 6" inputmode="numeric"></label>
+      <label>마지막 한마디 (선택)<input id="back-note" data-top="back.note" placeholder="예: 도착하면 전화 주세요"></label>
+    </div>
+  </section>
+
+  <div id="warn" class="warn" hidden></div>
+  </div>
+
+  <section id="result" hidden>
+    <h2>완성된 만화</h2>
+    <p class="small">갈 때와 올 때 컷을 순서대로 <b>세로 한 장</b>에 이어 붙였어요. 한 장으로 보내면 순서가 섞이지 않아요. "보내기"를 누르면 휴대폰 공유 창이 열리니 카카오톡이나 메시지를 고르세요.</p>
+    <button class="big" data-act="shareAll">세로 한 장으로 보내기</button>
+    <div class="row">
+      <button class="ghost" data-act="saveLong">한 장으로 저장</button>
+      <button class="ghost" data-act="link">이 경로 링크 복사</button>
+    </div>
+    <div id="long-preview" class="long"></div>
+    <details class="each">
+      <summary>한 컷씩 따로 보기·보내기</summary>
+      <div id="panels"></div>
+    </details>
+  </section>
+</main>
+<div id="press" hidden>
+  <div class="press-bar"><b>그림을 손가락으로 길게 누르고 "이미지 저장"을 고르세요.</b> 저장한 사진을 카톡이나 문자에 첨부하면 됩니다.<button data-act="closePress">닫기</button></div>
+  <div class="press-imgs"></div>
+</div>
+<div id="toast" hidden></div>
+<footer>무료 앱 · 입력한 경로는 이 휴대폰에만 저장되고 어디로도 전송되지 않아요.<br>역 순서 출처: 한국어 위키백과 노선 문서 (CC BY-SA 4.0, 2026년 12월 기준). 노선이 새로 열리거나 바뀌면 실제 안내와 다를 수 있어요.</footer>
+<script src="lines.js"></script>
+<script src="stations.js"></script>
+<script src="route.js"></script>
+<script src="draw.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

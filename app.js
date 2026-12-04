@@ -1,0 +1,379 @@
+// 입력 → 만화 컷 데이터 → 그림 → 저장/공유
+const STORE_KEY = 'transfer-comic-v1';
+const blankLeg = () => ({ line: 'L1', busNo: '', dir: '', next: '', prev: '', off: '', hint: '' });
+let state = {
+  go: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' },
+  back: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' },
+};
+
+// 사용자가 올린 예시 만화(수지구청↔영등포)에 적힌 안내를 그대로 옮긴 예시
+const EXAMPLE = {
+  go: {
+    start: '수지구청',
+    legs: [
+      { line: 'SB', busNo: '', dir: '강남·신사', off: '신논현', hint: '' },
+      { line: 'L9', busNo: '', dir: '사평·고속터미널·개화', off: '노량진', hint: '급행·보통 모두 OK · 급행은 동작 다음, 보통은 노들 다음 하차' },
+      { line: 'L1', busNo: '', dir: '신창·인천', off: '영등포', hint: '노량진 → 대방 → 신길 → 영등포' },
+    ],
+    place: '', exit: '', note: '',
+  },
+  back: {
+    start: '영등포',
+    legs: [
+      { line: 'L1', busNo: '', dir: '신길·의정부', off: '노량진', hint: '대방역 다음 노량진역 하차' },
+      { line: 'L9', busNo: '', dir: '노들·고속터미널·중앙보훈병원', off: '신논현', hint: '급행·보통 모두 OK · 급행은 고속터미널 다음, 보통은 사평 다음 하차' },
+      { line: 'SB', busNo: '', dir: '판교·광교', off: '수지구청', hint: '' },
+    ],
+    place: '집', exit: '', note: '',
+  },
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function load() {
+  try {
+    const fromHash = location.hash.startsWith('#r=') ? JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))) : null;
+    const saved = fromHash || JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (saved && saved.go && saved.back) state = saved;
+  } catch (e) { /* 저장값이 깨졌으면 빈 값으로 */ }
+}
+function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+
+/* ---------- 입력 화면 ---------- */
+function lineOptions(sel) {
+  const sub = LINES.filter(l => !l.bus).map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${l.name}${l.colorName ? ' (' + l.colorName + ')' : ''}</option>`).join('');
+  const bus = LINES.filter(l => l.bus).map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${l.name}${l.colorName ? ' (' + l.colorName + ')' : ''}</option>`).join('');
+  return `<optgroup label="지하철·전철">${sub}</optgroup><optgroup label="버스">${bus}</optgroup>`;
+}
+function stopsOf(way, i) {
+  const leg = way.legs[i], L = LINE_BY_ID[leg.line];
+  if (L.bus || !leg.off) return null;
+  return ROUTER.lineStops(leg.line, boardOf(way, i), leg.off);
+}
+function boardOf(way, i) { return i === 0 ? way.start : way.legs[i - 1].off; }
+
+function renderWay(key) {
+  const way = state[key];
+  const box = $(`#${key}-legs`);
+  box.innerHTML = way.legs.map((leg, i) => {
+    const L = LINE_BY_ID[leg.line];
+    const board = boardOf(way, i) || (i === 0 ? '출발역' : `${i}번 구간에서 내린 역`);
+    return `
+    <div class="leg" style="--lc:${L.color}">
+      <div class="leg-head">
+        <span class="leg-no">${i + 1}</span>
+        <span class="leg-title">${i === 0 ? '처음 타기' : '갈아타기'} · <b>${esc(board)}</b>에서 탐</span>
+        ${way.legs.length > 1 ? `<button class="mini danger" data-act="del" data-way="${key}" data-i="${i}">구간 삭제</button>` : ''}
+      </div>
+      <label>무엇을 타나요
+        <select data-way="${key}" data-i="${i}" data-f="line">${lineOptions(leg.line)}</select>
+      </label>
+      ${L.bus ? `<label>버스 번호<input data-way="${key}" data-i="${i}" data-f="busNo" value="${esc(leg.busNo)}" placeholder="예: 5500-2" inputmode="text"></label>` : ''}
+      <label>${L.bus ? '어느 쪽 정류장 / 방면' : '방면 (타는 쪽 승강장의 다음 역)'}
+        <input class="${leg.dir ? '' : 'need'}" data-way="${key}" data-i="${i}" data-f="dir" value="${esc(leg.dir)}" placeholder="${L.bus ? '예: 강남역 방면' : '예: 대방'}">
+      </label>
+      <label>내리는 ${L.bus ? '정류장' : '역'}
+        <input class="${leg.off ? '' : 'need'}" data-way="${key}" data-i="${i}" data-f="off" value="${esc(leg.off)}" placeholder="${L.bus ? '예: 수지구청' : '예: 노량진'}">
+      </label>
+      ${L.bus ? '' : `<p class="auto-stops">${(() => { const s = stopsOf(way, i); return s ? `앱이 알려 주는 역: 탄 다음 역 <b>${esc(s.next)}</b>${s.prev && s.prev !== s.next ? ` · 내리기 직전 역 <b>${esc(s.prev)}</b>` : ''}` : '내리는 역을 넣으면 탄 다음 역과 내리기 직전 역을 앱이 찾아 넣어요.'; })()}</p>`}
+      <label>도움말 (선택)
+        <input data-way="${key}" data-i="${i}" data-f="hint" value="${esc(leg.hint)}" placeholder="예: 급행: 동작 다음 하차 / 보통: 노들 다음 하차">
+      </label>
+    </div>`;
+  }).join('');
+  $(`#${key}-start`).value = way.start;
+  $(`#${key}-place`).value = way.place;
+  $(`#${key}-exit`).value = way.exit;
+  $(`#${key}-note`).value = way.note;
+}
+function renderForm() { renderWay('go'); renderWay('back'); }
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.f) {
+    const way = state[t.dataset.way];
+    way.legs[+t.dataset.i][t.dataset.f] = t.value.trim();
+    if (t.dataset.f === 'line') renderWay(t.dataset.way);
+    else if (t.dataset.f === 'off') { save(); clearTimeout(window._rt); window._rt = setTimeout(() => { const f = document.activeElement; const sel = f && f.dataset.f ? `[data-way="${f.dataset.way}"][data-i="${f.dataset.i}"][data-f="${f.dataset.f}"]` : null; renderWay(t.dataset.way); if (sel) document.querySelector(sel)?.focus(); }, 700); }
+    else { t.classList.toggle('need', !t.value.trim() && (t.dataset.f === 'dir' || t.dataset.f === 'off')); refreshBoardLabels(t.dataset.way); }
+    save();
+  } else if (t.dataset.top) {
+    const [key, f] = t.dataset.top.split('.');
+    state[key][f] = t.value.trim();
+    if (f === 'start') refreshBoardLabels(key);
+    save();
+  }
+});
+function refreshBoardLabels(key) {
+  const way = state[key];
+  document.querySelectorAll(`#${key}-legs .leg-title b`).forEach((b, i) => { b.textContent = boardOf(way, i) || (i === 0 ? '출발역' : `${i}번 구간에서 내린 역`); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'add') { state[b.dataset.way].legs.push(blankLeg()); renderWay(b.dataset.way); save(); }
+  if (act === 'del') { state[b.dataset.way].legs.splice(+b.dataset.i, 1); renderWay(b.dataset.way); save(); }
+  if (act === 'reverse') reverseGo();
+  if (act === 'example') { $('#f-from').value = '수지구청'; $('#f-to').value = '영등포'; findRoute(); }
+  if (act === 'clear') { if (confirmInline(b)) { state = { go: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' }, back: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' } }; $('#f-from').value = ''; $('#f-to').value = ''; renderForm(); save(); $('#result').hidden = true; } }
+  if (act === 'make') make();
+  if (act === 'find') findRoute();
+  if (act === 'save1') saveOne(+b.dataset.k);
+  if (act === 'share1') shareFiles([panelsMade[+b.dataset.k]]);
+  if (act === 'shareGo') shareFiles(panelsMade.filter(p => p.way === 'go'));
+  if (act === 'shareBack') shareFiles(panelsMade.filter(p => p.way === 'back'));
+  if (act === 'shareAll') shareLong();
+  if (act === 'saveLong' && longImage) { downloadBlob(longImage.blob, longImage.file.name); showPressSave([longImage.blob]); }
+  if (act === 'closePress') $('#press').hidden = true;
+  if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
+  if (act === 'link') copyLink();
+});
+// 지우기는 두 번 눌러야 실행
+function confirmInline(b) {
+  if (b.dataset.armed) return true;
+  b.dataset.armed = '1'; const old = b.textContent; b.textContent = '한 번 더 누르면 지워집니다';
+  setTimeout(() => { delete b.dataset.armed; b.textContent = old; }, 3000);
+  return false;
+}
+
+function reverseGo() {
+  const go = state.go;
+  const names = [go.start, ...go.legs.map(l => l.off)];
+  const legs = go.legs.slice().reverse().map((l, i) => ({
+    line: l.line, busNo: l.busNo, dir: '', off: names[names.length - 2 - i] || '', hint: '',
+  }));
+  state.back = { start: names[names.length - 1] || '', legs, place: state.back.place || '집', exit: state.back.exit, note: state.back.note };
+  renderWay('back'); save();
+  toast('거꾸로 채웠어요. 올 때 "방면"은 반대 방향이라 직접 확인해 넣어 주세요.');
+  $('#back-legs .need')?.focus();
+}
+
+/* ---------- 컷 만들기 ---------- */
+function withYeok(name, line) { if (!name) return ''; if (line && line.bus) return name; return /역$/.test(name) ? name : name + '역'; }
+function euro(w) { // 받침에 따라 '로' / '으로'
+  const c = w.charCodeAt(w.length - 1) - 0xAC00;
+  if (c < 0 || c > 11171) return '로';
+  const jong = c % 28; return (jong === 0 || jong === 8) ? '로' : '으로';
+}
+function bare(name) { return (name || '').replace(/역$/, ''); }
+function dirText(d) { return /방면$/.test(d) ? d : d + ' 방면'; }
+function lineRun(L, busNo) {
+  const name = L.bus ? `${busNo ? busNo + '번 ' : ''}${L.name}` : L.name;
+  return { t: L.colorName ? `${name}(${L.colorName})` : name, c: L.text };
+}
+
+function buildPanels(way, key) {
+  const legs = way.legs.filter(l => l.off || l.dir);
+  const out = [];
+  const last = legs[legs.length - 1];
+  const destName = last ? last.off : '';
+  if (!legs.length || !way.start) return out;
+  // 구간이 2개 이하이면 첫 컷은 "오늘 가는 길 한눈에"
+  if (legs.length + 1 < 4) {
+    const stops = [{ name: way.start, line: LINE_BY_ID[legs[0].line] }, ...legs.map((l, i) => ({ name: l.off, line: LINE_BY_ID[(legs[i + 1] || l).line] }))];
+    out.push({
+      scene: 'overview', stops,
+      head: [{ t: key === 'go' ? '오늘 갈 길' : '집에 오는 길' }],
+      sub: [{ t: legs.length > 1 ? `갈아타기 ${legs.length - 1}번` : '한 번에 가요' }],
+      hint: [],
+    });
+  }
+  legs.forEach((leg, i) => {
+    const L = LINE_BY_ID[leg.line];
+    const prevL = i > 0 ? LINE_BY_ID[legs[i - 1].line] : null;
+    const board = i === 0 ? way.start : legs[i - 1].off;
+    const isLast = i === legs.length - 1;
+    // 어르신용: 큰 제목 한 줄(무엇을 탈지) + 방면 한 줄 + 꼭 필요한 경고만
+    const ride = L.bus ? (leg.busNo ? leg.busNo + '번 버스' : '버스') : L.name;
+    const head = [{ t: ride + (L.colorName && !L.bus ? `(${L.colorName})` : ''), c: L.text }, { t: i === 0 ? ' 타기' : ' 갈아타기' }];
+    const sub = leg.dir ? [{ t: dirText(leg.dir) }] : [];
+    const warnText = leg.auto ? (leg.warn || '') : (leg.hint || '');
+    const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
+    const strip = [];
+    const auto = L.bus ? null : ROUTER.lineStops(leg.line, board, leg.off);
+    if (auto) Object.assign(leg, { next: auto.next, prev: auto.prev, prevEx: auto.prevEx });
+    else { leg.next = ''; leg.prev = ''; leg.prevEx = ''; }
+    if (!leg.next && leg.off) strip.push({ k: '내려요!', v: bare(leg.off), off: true });
+    if (leg.next) {
+      if (!leg.off || leg.next === leg.off) strip.push({ k: '바로 다음 역에서 내려요!', v: bare(leg.next), off: true });
+      else {
+        if (leg.prev && leg.prev !== leg.next) strip.push({ k: '탄 다음 역', v: bare(leg.next) }, { k: '내리기 전 역', v: bare(leg.prev), s: leg.prevEx ? `급행은 ${bare(leg.prevEx)}` : '' });
+        else strip.push({ k: '탄 다음 역', v: bare(leg.next) });
+        strip.push({ k: '내려요!', v: bare(leg.off), off: true });
+      }
+    }
+    out.push({
+      scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
+      line: L, station: bare(board), busNo: leg.busNo, dir: leg.dir ? dirText(leg.dir) : '', strip,
+      head, sub, hint,
+    });
+  });
+  // 도착 컷
+  const lastL = LINE_BY_ID[last.line];
+  const home = key === 'back';
+  const place = way.place;
+  out.push({
+    scene: 'exit', line: lastL, station: bare(destName), home,
+    exitLabel: way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구` : '나가는 곳',
+    head: [{ t: `${withYeok(destName, lastL)} 도착!` }],
+    sub: way.exit ? [{ t: `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구`, c: '#c0392b' }, { t: '로 나가요' }]
+      : [{ t: lastL.bus ? '천천히 내리세요' : '"나가는 곳" 따라 나가요' }],
+    hint: way.note ? [{ t: way.note, c: '#333' }] : [],
+  });
+  out.forEach((p, k) => { p.num = k + 1; p.way = key; });
+  return out;
+}
+
+let panelsMade = [];
+let longImage = null;
+async function make() {
+  const problems = [];
+  ['go', 'back'].forEach(key => {
+    const way = state[key], label = key === 'go' ? '갈 때' : '올 때';
+    if (!way.start) problems.push(`${label}: 출발역이 비어 있어요`);
+    way.legs.forEach((l, i) => {
+      if (!l.off) problems.push(`${label} ${i + 1}번 구간: 내리는 역이 비어 있어요`);
+      if (!l.dir) problems.push(`${label} ${i + 1}번 구간: 방면이 비어 있어요`);
+      if (!LINE_BY_ID[l.line].bus && l.off && !stopsOf(way, i)) problems.push(`${label} ${i + 1}번 구간: ${LINE_BY_ID[l.line].name}에서 "${boardOf(way, i)}"부터 "${l.off}"까지 가는 길을 찾지 못했어요. 역 이름과 노선을 확인해 주세요.`);
+      if (LINE_BY_ID[l.line].bus && !l.busNo) problems.push(`${label} ${i + 1}번 구간: 버스 번호가 비어 있어요`);
+    });
+  });
+  const warn = $('#warn');
+  warn.innerHTML = problems.length ? `<b>확인해 주세요</b><ul>${problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>빈 칸은 그림에서 빠집니다.` : '';
+  warn.hidden = !problems.length;
+
+  try { await Promise.all(['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "Noto Sans KR"`, '가나다환승'))); } catch (e) { }
+  panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
+  const box = $('#panels'); box.innerHTML = '';
+  const sections = [];
+  for (const key of ['go', 'back']) {
+    const list = panelsMade.map((p, k) => ({ p, k })).filter(x => x.p.way === key);
+    if (!list.length) continue;
+    const sec = document.createElement('section');
+    sec.className = 'way-out';
+    sec.innerHTML = `<h3>${key === 'go' ? '갈 때' : '올 때'} 한 컷씩 (${list.length}컷)</h3>`;
+    for (const { p, k } of list) {
+      const c = document.createElement('canvas');
+      drawPanel(c, p);
+      p.canvas = c;
+      p.blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      p.file = new File([p.blob], `${key === 'go' ? '1_갈때' : '2_올때'}_${p.num}.jpg`, { type: 'image/jpeg' });
+      const card = document.createElement('div');
+      card.className = 'card';
+      const img = new Image(); img.src = URL.createObjectURL(p.blob); img.alt = `${key === 'go' ? '갈 때' : '올 때'} ${p.num}번 컷`;
+      card.appendChild(img);
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = `<button class="ghost" data-act="share1" data-k="${k}">이 컷만 보내기</button><button class="ghost" data-act="save1" data-k="${k}">이 컷만 저장</button>`;
+      card.appendChild(row);
+      sec.appendChild(card);
+    }
+    box.appendChild(sec);
+    const way = state[key];
+    const last = way.legs[way.legs.length - 1];
+    sections.push({ title: `${key === 'go' ? '갈 때' : '올 때'} · ${bare(way.start)} → ${bare(last ? last.off : '')}`, color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
+  }
+  // 세로 한 장 (웹툰처럼)
+  const long = composeVertical(sections);
+  const longBlob = await new Promise(r => long.toBlob(r, 'image/jpeg', 0.88));
+  longImage = { blob: longBlob, file: new File([longBlob], '환승만화_한장.jpg', { type: 'image/jpeg' }) };
+  const lp = $('#long-preview');
+  lp.innerHTML = ''; const li = new Image(); li.src = URL.createObjectURL(longBlob); li.alt = '세로로 이어 붙인 만화 전체'; lp.appendChild(li);
+  $('#result').hidden = false;
+  $('#result').scrollIntoView({ behavior: 'smooth' });
+}
+
+// 미리보기(다른 페이지 안에 끼워진 화면)에서는 파일 내려받기가 막혀 있어 내려받기를 시도하지 않는다
+const EMBEDDED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+function downloadBlob(blob, name) {
+  if (EMBEDDED) return false;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  return true;
+}
+async function tryShare(files) {
+  if (!(navigator.canShare && navigator.share)) return false;
+  try { if (!navigator.canShare({ files })) return false; } catch (e) { return false; }
+  try { await navigator.share({ files, title: '환승 안내 만화' }); return true; }
+  catch (e) { return e.name === 'AbortError'; }
+}
+async function shareLong() {
+  if (!longImage) return;
+  if (await tryShare([longImage.file])) return;
+  downloadBlob(longImage.blob, longImage.file.name);
+  showPressSave([longImage.blob]);
+}
+// 저장·공유가 막힌 곳(앱 안 미리보기, 일부 브라우저)에서도 그림을 길게 눌러 저장할 수 있게 크게 띄운다
+function showPressSave(blobs) {
+  if (!blobs) blobs = longImage ? [longImage.blob] : [];
+  if (!blobs.length) return;
+  const box = $('#press');
+  const holder = box.querySelector('.press-imgs');
+  holder.innerHTML = '';
+  for (const b of blobs) {
+    const img = new Image(); img.alt = '길게 눌러 저장할 만화';
+    const fr = new FileReader(); fr.onload = () => { img.src = fr.result; }; fr.readAsDataURL(b);
+    holder.appendChild(img);
+  }
+  box.hidden = false; box.scrollTop = 0;
+}
+function saveOne(k) {
+  const p = panelsMade[k]; if (!p) return;
+  if (!downloadBlob(p.blob, p.file.name)) showPressSave([p.blob]);
+}
+async function shareFiles(list) {
+  if (!list.length) return;
+  if (await tryShare(list.map(p => p.file))) return;
+  if (!EMBEDDED) list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.file.name), 400 * i));
+  showPressSave(list.map(p => p.blob));
+}
+async function copyLink() {
+  const url = location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+  try { await navigator.clipboard.writeText(url); toast('이 경로를 다시 열 수 있는 링크를 복사했어요.'); }
+  catch (e) { prompt('아래 링크를 복사해 두세요', url); }
+}
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+}
+
+function pickStation(inputId, label) {
+  const v = $(inputId).value;
+  const r = ROUTER.lookup(v);
+  if (!r) { toast(`${label} "${v}"을(를) 찾지 못했어요. 목록에서 골라 주세요.`); $(inputId).focus(); return null; }
+  if (r.ambiguous) { toast(`"${v}" 이름의 역이 여러 곳이에요. 목록에서 노선이 붙은 이름을 골라 주세요.`); $(inputId).focus(); return null; }
+  return r;
+}
+function renderSummary(gt, bt) {
+  const row = (key, label) => {
+    const way = state[key];
+    return `<div class="sum-way"><b>${label}</b> (갈아타기 ${way.legs.length - 1}번)<ol>${way.legs.map((l, i) => {
+      const L = LINE_BY_ID[l.line];
+      return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(L.name)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차</li>`;
+    }).join('')}</ol></div>`;
+  };
+  $('#summary').innerHTML = row('go', '갈 때') + row('back', '올 때');
+}
+function findRoute() {
+  const a = pickStation('#f-from', '출발역'); if (!a) return;
+  const b = pickStation('#f-to', '도착역'); if (!b) return;
+  if (a.id === b.id) { toast('출발역과 도착역이 같아요.'); return; }
+  const go = ROUTER.find(a.id, b.id), back = ROUTER.find(b.id, a.id);
+  if (!go || !back) { toast('두 역을 잇는 길을 찾지 못했어요. 아래에 직접 적어 주세요.'); return; }
+  const firstName = (legs, i) => ROUTER.name(legs[0].stations[0], legs[0].line);
+  state.go = { start: firstName(go), legs: ROUTER.toLegs(go), place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
+  state.back = { start: firstName(back), legs: ROUTER.toLegs(back), place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
+  state.from = $('#f-from').value; state.to = $('#f-to').value;
+  renderForm(); save();
+  renderSummary(go.length - 1, back.length - 1);
+  make();
+}
+$('#station-list').innerHTML = ROUTER.LABELS.map(l => `<option value="${esc(l)}">`).join('');
+
+load();
+if (state.from) $('#f-from').value = state.from;
+if (state.to) $('#f-to').value = state.to;
+renderForm();
+if (state.from && state.to && state.go.legs.some(l => l.auto)) renderSummary();
