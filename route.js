@@ -205,7 +205,7 @@
     if (!prevOf.has(b)) return null;
     const st = []; for (let x = b; x; x = prevOf.get(x)) st.unshift(x);
     const leg = toLegs([{ line, stations: st }])[0];
-    return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx };
+    return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx, count: st.length - 1 };
   }
   window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, name };
 })();

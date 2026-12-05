@@ -221,8 +221,12 @@ function buildPanels(way, key) {
       strip.length = 0;
       strip.push({ k: '탄 다음 역', v: bare(leg.next), s: leg.nextEx ? `급행은 ${bare(leg.nextEx)}` : '' });
       strip.push({ k: '갈아타요!', v: bare(leg.off), off: true });
-      if (fs && fs.prev && fs.prev !== bare(leg.off)) strip.push({ k: '내리기 전 역', v: bare(fs.prev) });
-      else strip.push({ k: '내려요!', v: bare(fin.off), off: true });
+      // 첫 노선에서 3개 역 이상 갈 때만 마지막 '내리기 전 역'을 붙인다
+      const firstStops = ROUTER.lineStops(leg.line, board, leg.off);
+      if (firstStops && firstStops.count >= 3) {
+        if (fs && fs.prev && fs.prev !== bare(leg.off)) strip.push({ k: '내리기 전 역', v: bare(fs.prev) });
+        else strip.push({ k: '내려요!', v: bare(fin.off), off: true });
+      }
     }
     out.push({
       scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
