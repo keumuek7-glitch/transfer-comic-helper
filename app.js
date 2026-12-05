@@ -165,6 +165,15 @@ function lineRun(L, busNo) {
   return { t: L.colorName ? `${name}(${L.colorName})` : name, c: L.text };
 }
 
+// 첫 컷 방면: 갈아타는 역들 · 마지막 노선의 큰 역 · 마지막 노선 종점 (예: 도봉산·의정부·연천 방면)
+function overviewDir(legs) {
+  if (legs.length < 2) return '한 번에 가요' + (legs[0] && legs[0].dir ? ` · ${dirText(legs[0].dir)}` : '');
+  const parts = (legs[legs.length - 1].dir || '').split('·').filter(Boolean);
+  const names = legs.slice(0, -1).map(l => bare(l.off));
+  if (parts.length >= 3) names.push(parts[1]);
+  if (parts.length >= 2) names.push(parts[parts.length - 1]);
+  return dirText([...new Set(names)].join('·'));
+}
 function buildPanels(way, key) {
   const legs = way.legs.filter(l => l.off || l.dir);
   const out = [];
@@ -176,8 +185,8 @@ function buildPanels(way, key) {
     const stops = [{ name: way.start, line: LINE_BY_ID[legs[0].line] }, ...legs.map((l, i) => ({ name: l.off, line: LINE_BY_ID[(legs[i + 1] || l).line] }))];
     out.push({
       scene: 'overview', stops,
-      head: [{ t: key === 'go' ? '오늘 갈 길' : '집에 오는 길' }],
-      sub: [{ t: legs.length > 1 ? `갈아타기 ${legs.length - 1}번` : '한 번에 가요' }],
+      head: [{ t: (key === 'go' ? '오늘 갈 길' : '집에 오는 길') + (legs.length > 1 ? ` (갈아타기 ${legs.length - 1}번)` : '') }],
+      sub: [{ t: overviewDir(legs) }],
       hint: [],
     });
   }
@@ -204,6 +213,16 @@ function buildPanels(way, key) {
         else strip.push({ k: '탄 다음 역', v: bare(leg.next), s: !leg.nextEx ? '' : bare(leg.nextEx) === bare(leg.off) ? '급행은 바로 내려요' : `급행은 ${bare(leg.nextEx)}` });
         strip.push({ k: '내려요!', v: bare(leg.off), off: true });
       }
+    }
+    // 갈아타기 1번인 길의 첫 탑승 컷: 탄 다음 역 → 갈아타는 역 → 마지막에 내리기 전 역
+    if (i === 0 && legs.length === 2 && !L.bus && leg.next && leg.off !== leg.next) {
+      const fin = legs[1];
+      const fs = LINE_BY_ID[fin.line].bus ? null : ROUTER.lineStops(fin.line, leg.off, fin.off);
+      strip.length = 0;
+      strip.push({ k: '탄 다음 역', v: bare(leg.next), s: leg.nextEx ? `급행은 ${bare(leg.nextEx)}` : '' });
+      strip.push({ k: '갈아타요!', v: bare(leg.off), off: true });
+      if (fs && fs.prev && fs.prev !== bare(leg.off)) strip.push({ k: '내리기 전 역', v: bare(fs.prev) });
+      else strip.push({ k: '내려요!', v: bare(fin.off), off: true });
     }
     out.push({
       scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
