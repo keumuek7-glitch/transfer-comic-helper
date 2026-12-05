@@ -123,9 +123,9 @@ document.addEventListener('click', e => {
   if (act === 'share1') shareFiles([panelsMade[+b.dataset.k]]);
   if (act === 'shareGo') shareFiles(panelsMade.filter(p => p.way === 'go'));
   if (act === 'shareBack') shareFiles(panelsMade.filter(p => p.way === 'back'));
-  if (act === 'shareAll') shareLong();
+  if (act === 'shareLong') shareLong(b.dataset.way);
   if (act === 'shareEach') shareFiles(panelsMade);
-  if (act === 'saveLong' && longImage) { downloadBlob(longImage.blob, longImage.file.name); showPressSave([longImage.blob]); }
+  if (act === 'saveLong') { const L = longImages[b.dataset.way]; if (L) { downloadBlob(L.blob, L.file.name); showPressSave([L.blob]); } }
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
@@ -227,7 +227,7 @@ function buildPanels(way, key) {
 }
 
 let panelsMade = [];
-let longImage = null;
+let longImages = {};
 async function make() {
   const problems = [];
   ['go', 'back'].forEach(key => {
@@ -272,14 +272,21 @@ async function make() {
     box.appendChild(sec);
     const way = state[key];
     const last = way.legs[way.legs.length - 1];
-    sections.push({ title: `${key === 'go' ? '갈 때' : '올 때'} · ${bare(way.start)} → ${bare(last ? last.off : '')}`, color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
+    sections.push({ key, title: `${key === 'go' ? '갈 때' : '올 때'} · ${bare(way.start)} → ${bare(last ? last.off : '')}`, color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
   }
   // 세로 한 장 (웹툰처럼)
-  const long = composeVertical(sections);
-  const longBlob = await new Promise(r => long.toBlob(r, 'image/jpeg', 0.88));
-  longImage = { blob: longBlob, file: new File([longBlob], '환승만화_한장.jpg', { type: 'image/jpeg' }) };
+  // 갈 때·올 때를 각각 세로 한 장으로
+  longImages = {};
   const lp = $('#long-preview');
-  lp.innerHTML = ''; const li = new Image(); li.src = URL.createObjectURL(longBlob); li.alt = '세로로 이어 붙인 만화 전체'; lp.appendChild(li);
+  lp.innerHTML = '';
+  for (const sec of sections) {
+    const long = composeVertical([sec]);
+    const blob = await new Promise(r => long.toBlob(r, 'image/jpeg', 0.88));
+    const label = sec.key === 'go' ? '갈때' : '올때';
+    longImages[sec.key] = { blob, file: new File([blob], `환승만화_${label}_한장.jpg`, { type: 'image/jpeg' }) };
+    const li = new Image(); li.src = URL.createObjectURL(blob); li.alt = `${label} 세로 한 장 만화`; lp.appendChild(li);
+  }
+  document.querySelectorAll('[data-act=shareLong],[data-act=saveLong]').forEach(e => { e.hidden = !longImages[e.dataset.way]; });
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
@@ -300,15 +307,15 @@ async function tryShare(files) {
   try { await navigator.share({ files, title: '환승 안내 만화' }); return true; }
   catch (e) { return e.name === 'AbortError'; }
 }
-async function shareLong() {
-  if (!longImage) return;
-  if (await tryShare([longImage.file])) return;
-  downloadBlob(longImage.blob, longImage.file.name);
-  showPressSave([longImage.blob]);
+async function shareLong(way) {
+  const L = longImages[way]; if (!L) return;
+  if (await tryShare([L.file])) return;
+  downloadBlob(L.blob, L.file.name);
+  showPressSave([L.blob]);
 }
 // 저장·공유가 막힌 곳(앱 안 미리보기, 일부 브라우저)에서도 그림을 길게 눌러 저장할 수 있게 크게 띄운다
 function showPressSave(blobs) {
-  if (!blobs) blobs = longImage ? [longImage.blob] : [];
+  if (!blobs) blobs = Object.values(longImages).map(L => L.blob);
   if (!blobs.length) return;
   const box = $('#press');
   const holder = box.querySelector('.press-imgs');
