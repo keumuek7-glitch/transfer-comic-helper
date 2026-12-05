@@ -129,6 +129,9 @@ document.addEventListener('click', e => {
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
+  if (act === 'bigShare') shareFiles(bigMade[b.dataset.way] || []);
+  if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
+  if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
 });
 // 지우기는 두 번 눌러야 실행
@@ -245,6 +248,7 @@ function buildPanels(way, key) {
 
 let panelsMade = [];
 let longImages = {};
+let bigMade = {};
 async function make() {
   const problems = [];
   ['go', 'back'].forEach(key => {
@@ -304,6 +308,21 @@ async function make() {
     const li = new Image(); li.src = URL.createObjectURL(blob); li.alt = `${label} 세로 한 장 만화`; lp.appendChild(li);
   }
   document.querySelectorAll('[data-act=shareLong],[data-act=saveLong]').forEach(e => { e.hidden = !longImages[e.dataset.way]; });
+  // 폴더폰용 큰 글씨 카드
+  bigMade = {};
+  const bp = $('#big-preview'); bp.innerHTML = '';
+  for (const key of ['go', 'back']) {
+    const cards = buildBigCards(state[key], key);
+    for (const c of cards) {
+      const cv = document.createElement('canvas');
+      drawBigCard(cv, c);
+      c.blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+      c.file = new File([c.blob], `폴더폰_${key === 'go' ? '1_갈때' : '2_올때'}_${c.num}.jpg`, { type: 'image/jpeg' });
+      const im = new Image(); im.src = URL.createObjectURL(c.blob); im.alt = c.head; bp.appendChild(im);
+    }
+    bigMade[key] = cards;
+  }
+  document.querySelectorAll('.big-count').forEach(e => { e.textContent = (bigMade[e.dataset.way] || []).length; });
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
@@ -398,6 +417,18 @@ async function shareFiles(list) {
   if (await tryShare(list.map(p => p.file))) return;
   if (!EMBEDDED) list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.file.name), 400 * i));
   showPressSave(list.map(p => p.blob));
+}
+// 문자 앱을 본문이 채워진 채로 연다 (PC는 글을 복사)
+async function sendSms(key) {
+  const text = bigSmsText(state[key], key);
+  if (!text) return;
+  if (!IS_MOBILE) {
+    try { await navigator.clipboard.writeText(text); toast('문자 내용을 복사했어요. 휴대폰 문자나 카톡 PC에 붙여 넣으세요.'); }
+    catch (e) { prompt('아래 내용을 복사하세요', text); }
+    return;
+  }
+  const ios = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
 }
 async function copyLink() {
   const url = location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))));
