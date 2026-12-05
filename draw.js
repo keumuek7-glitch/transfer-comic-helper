@@ -449,7 +449,7 @@ function sceneOverview(ctx, d) {
     ctx.lineCap = 'round';
     ctx.strokeStyle = INK; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
     ctx.strokeStyle = stops[i].line.color; ctx.lineWidth = 24; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
-    badge(ctx, (a + b) / 2, y - 70, 30, stops[i].line);
+    badge(ctx, (a + b) / 2, y - 92, 54, stops[i].line);
   }
   stops.forEach((s, i) => {
     const x = lerp(x0, x1, i / (n - 1));
