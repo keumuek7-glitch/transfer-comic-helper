@@ -214,19 +214,12 @@ function buildPanels(way, key) {
         strip.push({ k: '내려요!', v: bare(leg.off), off: true });
       }
     }
-    // 갈아타기 1번인 길의 첫 탑승 컷: 탄 다음 역 → 갈아타는 역 → 마지막에 내리기 전 역
+    // 갈아타기 1번인 길의 첫 탑승 컷: 탄 다음 역 → 갈아타는 역
     if (i === 0 && legs.length === 2 && !L.bus && leg.next && leg.off !== leg.next) {
-      const fin = legs[1];
-      const fs = LINE_BY_ID[fin.line].bus ? null : ROUTER.lineStops(fin.line, leg.off, fin.off);
       strip.length = 0;
       strip.push({ k: '탄 다음 역', v: bare(leg.next), s: leg.nextEx ? `급행은 ${bare(leg.nextEx)}` : '' });
       strip.push({ k: '갈아타요!', v: bare(leg.off), off: true });
-      // 첫 노선에서 3개 역 이상 갈 때만 마지막 '내리기 전 역'을 붙인다
-      const firstStops = ROUTER.lineStops(leg.line, board, leg.off);
-      if (firstStops && firstStops.count >= 3) {
-        if (fs && fs.prev && fs.prev !== bare(leg.off)) strip.push({ k: '내리기 전 역', v: bare(fs.prev) });
-        else strip.push({ k: '내려요!', v: bare(fin.off), off: true });
-      }
+      // 이 컷의 목적지는 갈아타는 역: 마지막 '내리기 전 역'은 다음 컷에 나오므로 넣지 않는다
     }
     out.push({
       scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
