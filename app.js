@@ -296,7 +296,8 @@ async function make() {
 // 미리보기(다른 페이지 안에 끼워진 화면)에서는 파일 내려받기가 막혀 있어 내려받기를 시도하지 않는다
 const EMBEDDED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 function downloadBlob(blob, name) {
-  if (EMBEDDED) return false;
+  // 카카오톡 안 브라우저는 내려받은 그림을 '지원하지 않는 형식'으로 막는다
+  if (EMBEDDED || /KAKAOTALK/i.test(navigator.userAgent || '')) return false;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -306,7 +307,11 @@ function downloadBlob(blob, name) {
 const UA = navigator.userAgent || '';
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
 const IN_KAKAO = /KAKAOTALK/i.test(UA);
-if (IN_KAKAO) document.getElementById('kakao-bar').hidden = false;
+if (IN_KAKAO) {
+  document.getElementById('kakao-bar').hidden = false;
+  // 카카오톡 안에서 열리면 바로 휴대폰 기본 브라우저로 넘긴다(한 번만 시도)
+  try { if (!sessionStorage.getItem('tc-ext')) { sessionStorage.setItem('tc-ext', '1'); setTimeout(openExternal, 300); } } catch (e) {}
+}
 function openExternal() {
   location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
 }
@@ -420,7 +425,29 @@ function findRoute() {
   renderSummary(go.length - 1, back.length - 1);
   make();
 }
-$('#station-list').innerHTML = ROUTER.LABELS.map(l => `<option value="${esc(l)}">`).join('');
+// 역 이름 후보: 브라우저 기본 목록(datalist)은 카카오톡 안 브라우저 등에서 화면에 겹쳐 그려져서 직접 만든다
+function setupSuggest(id) {
+  const input = $('#' + id), box = document.querySelector(`.suggest[data-for="${id}"]`);
+  const render = () => {
+    const t = input.value.trim().replace(/역$/, '');
+    if (!t) { box.hidden = true; box.innerHTML = ''; return; }
+    const starts = ROUTER.LABELS.filter(l => l.startsWith(t));
+    const inc = ROUTER.LABELS.filter(l => !l.startsWith(t) && l.includes(t));
+    const list = [...starts, ...inc].slice(0, 6);
+    if (!list.length || (list.length === 1 && list[0] === input.value.trim())) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = list.map(l => `<button type="button" class="sg" data-v="${esc(l)}">${esc(l)}</button>`).join('');
+    box.hidden = false;
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('focus', render);
+  input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 250));
+  box.addEventListener('pointerdown', e => e.preventDefault());
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.sg'); if (!b) return;
+    input.value = b.dataset.v; box.hidden = true; box.innerHTML = ''; input.blur();
+  });
+}
+setupSuggest('f-from'); setupSuggest('f-to');
 
 load();
 if (state.from) $('#f-from').value = state.from;
