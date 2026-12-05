@@ -443,7 +443,7 @@ function sceneOverview(ctx, d) {
   // 노선도 한 줄
   const stops = d.stops; // [{name, line}] line = 그 정류장에서 다음까지 타는 노선
   const n = stops.length;
-  const x0 = 120, x1 = 1080, y = 520;
+  const x0 = 170, x1 = 1030, y = 430;
   for (let i = 0; i < n - 1; i++) {
     const a = lerp(x0, x1, i / (n - 1)), b = lerp(x0, x1, (i + 1) / (n - 1));
     ctx.lineCap = 'round';
@@ -455,10 +455,11 @@ function sceneOverview(ctx, d) {
     const x = lerp(x0, x1, i / (n - 1));
     circle(ctx, x, y, 26, '#fff', 5);
     ctx.fillStyle = '#222';
-    fitText(ctx, s.name.replace(/역$/, ''), x, y + 70, Math.min(260, (x1 - x0) / Math.max(1, n - 1) - 10), 40, '900');
+    // 어르신이 읽기 쉽게 역 이름을 크게
+    fitText(ctx, s.name.replace(/역$/, ''), x, y + 100, Math.min(320, (x1 - x0) / Math.max(1, n - 1) - 12), 90, '900');
     ctx.fillStyle = '#666';
     const tag = i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승');
-    fitText(ctx, tag, x, y + 118, 160, 30, '700');
+    fitText(ctx, tag, x, y + 175, 200, 56, '900');
   });
   drawElder(ctx, 1040, 900, 0.48, -1);
   drawAttendant(ctx, 150, 900, 0.48, 1);
