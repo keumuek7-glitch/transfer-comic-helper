@@ -129,6 +129,7 @@ document.addEventListener('click', e => {
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
+  if (act === 'openExternal') openExternal();
 });
 // 지우기는 두 번 눌러야 실행
 function confirmInline(b) {
@@ -301,7 +302,17 @@ function downloadBlob(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   return true;
 }
+// 휴대폰인지, 카카오톡 안의 브라우저인지
+const UA = navigator.userAgent || '';
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const IN_KAKAO = /KAKAOTALK/i.test(UA);
+if (IN_KAKAO) document.getElementById('kakao-bar').hidden = false;
+function openExternal() {
+  location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+}
 async function tryShare(files) {
+  // 노트북·PC의 공유 창(윈도우는 마이크로소프트 계정 요구)에는 카카오톡이 없어서 쓰지 않는다
+  if (!IS_MOBILE) return false;
   if (!(navigator.canShare && navigator.share)) return false;
   try { if (!navigator.canShare({ files })) return false; } catch (e) { return false; }
   try { await navigator.share({ files, title: '환승 안내 만화' }); return true; }
@@ -309,12 +320,41 @@ async function tryShare(files) {
 }
 async function shareLong(way) {
   const L = longImages[way]; if (!L) return;
+  if (!IS_MOBILE && !EMBEDDED) return pcSend([L]);
   if (await tryShare([L.file])) return;
   downloadBlob(L.blob, L.file.name);
   showPressSave([L.blob]);
 }
 // 저장·공유가 막힌 곳(앱 안 미리보기, 일부 브라우저)에서도 그림을 길게 눌러 저장할 수 있게 크게 띄운다
-function showPressSave(blobs) {
+// PC: 그림을 내려받고(한 장이면 복사까지) 카카오톡 PC에 붙여 넣는 방법을 보여 준다
+function pcSend(list) {
+  let copied = false;
+  if (list.length === 1 && navigator.clipboard && window.ClipboardItem) {
+    try {
+      const png = toPng(list[0].blob);
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]).catch(() => {});
+      copied = true;
+    } catch (e) { copied = false; }
+  }
+  list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.file.name), 400 * i));
+  const msg = copied
+    ? '그림을 복사했어요. 카카오톡 PC 대화창을 열고 Ctrl+V 를 누른 뒤 전송하세요.'
+    : `그림 ${list.length}장을 '다운로드' 폴더에 내려받았어요. 카카오톡 PC 대화창으로 끌어다 놓고 전송하세요.`;
+  const sub = copied
+    ? "그림 파일도 '다운로드' 폴더에 내려받았어요. 문자는 휴대폰에서 이 사이트를 열어 보내세요."
+    : '문자는 휴대폰에서 이 사이트를 열어 보내세요.';
+  showPressSave(list.map(p => p.blob), msg, sub);
+}
+function toPng(blob) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); c.toBlob(b => b ? res(b) : rej(new Error('png')), 'image/png'); };
+    img.onerror = rej; img.src = URL.createObjectURL(blob);
+  });
+}
+function showPressSave(blobs, msg, sub) {
+  $('#press .press-msg').textContent = msg || (IS_MOBILE ? '그림을 손가락으로 길게 누르고 "이미지 저장"을 고르세요.' : '그림에서 마우스 오른쪽 버튼을 누르고 "이미지 복사"나 "다른 이름으로 저장"을 고르세요.');
+  $('#press .press-sub').textContent = sub || (IN_KAKAO ? '카카오톡 안에서는 바로 보내기가 막혀 있어요. 위 "인터넷 브라우저로 열기"를 누르면 바로 보낼 수 있어요.' : '저장한 사진을 카톡이나 문자에 첨부하면 됩니다.');
   if (!blobs) blobs = Object.values(longImages).map(L => L.blob);
   if (!blobs.length) return;
   const box = $('#press');
@@ -333,6 +373,7 @@ function saveOne(k) {
 }
 async function shareFiles(list) {
   if (!list.length) return;
+  if (!IS_MOBILE && !EMBEDDED) return pcSend(list);
   if (await tryShare(list.map(p => p.file))) return;
   if (!EMBEDDED) list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.file.name), 400 * i));
   showPressSave(list.map(p => p.blob));
