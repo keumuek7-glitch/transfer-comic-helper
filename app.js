@@ -129,7 +129,7 @@ document.addEventListener('click', e => {
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
-  if (act === 'bigShare') shareFiles(bigMade[b.dataset.way] || []);
+  if (act === 'bigShare') bigShareNext(b.dataset.way);
   if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
   if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
@@ -249,6 +249,27 @@ function buildPanels(way, key) {
 let panelsMade = [];
 let longImages = {};
 let bigMade = {};
+let bigNext = { go: 0, back: 0 };
+// 폴더폰은 한 문자에 여러 장이 묶이면 옆으로 넘겨 봐야 해서, 한 번에 한 장씩 따로 보낸다
+function bigLabel(key) {
+  const b = document.querySelector(`[data-act=bigShare][data-way="${key}"]`); if (!b) return;
+  const n = (bigMade[key] || []).length, i = bigNext[key], w = key === 'go' ? '갈 때' : '올 때';
+  b.textContent = i >= n ? `${w} ${n}장 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `폴더폰 ${w} 1번째 장 보내기 (1/${n})` : `${w} 다음 장 보내기 (${i + 1}/${n})`;
+  b.classList.toggle('done', i >= n);
+}
+async function bigShareNext(key) {
+  const list = bigMade[key] || []; if (!list.length) return;
+  if (bigNext[key] >= list.length) { bigNext[key] = 0; bigLabel(key); toast('처음 장부터 다시 보낼 수 있어요.'); return; }
+  const c = list[bigNext[key]];
+  let sent = false;
+  if (IS_MOBILE && !EMBEDDED && navigator.canShare && navigator.share) {
+    try { if (navigator.canShare({ files: [c.file] })) { await navigator.share({ files: [c.file], title: c.head }); sent = true; } }
+    catch (e) { if (e.name === 'AbortError') { toast('보내지 않았어요. 다시 누르면 같은 장을 보내요.'); return; } }
+  }
+  if (!sent) { await shareFiles([c]); sent = true; }
+  bigNext[key]++; bigLabel(key);
+  if (bigNext[key] < list.length) toast(`${bigNext[key]}번째 장을 보냈어요. 이어서 "다음 장 보내기"를 누르세요.`);
+}
 async function make() {
   const problems = [];
   ['go', 'back'].forEach(key => {
@@ -322,7 +343,7 @@ async function make() {
     }
     bigMade[key] = cards;
   }
-  document.querySelectorAll('.big-count').forEach(e => { e.textContent = (bigMade[e.dataset.way] || []).length; });
+  bigNext = { go: 0, back: 0 }; bigLabel('go'); bigLabel('back');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
