@@ -104,6 +104,22 @@
     }
     return id;
   }
+  // 가는 방향 끝(종점). 갈림길에서는 역이 더 많은 쪽(본선)을 따른다. 순환선이면 null
+  function terminus(line, prevId, id) {
+    const seen = new Set([prevId]);
+    const depth = (p, x) => { let n = 0, pp = p, xx = x; const s2 = new Set([p]); while (n < 300) { s2.add(xx); const nb = [...(ADJ[key(line, xx)] || [])].filter(v => !s2.has(v)); if (!nb.length) return n; pp = xx; xx = nb[0]; n++; } return n; };
+    let guard = 0;
+    while (guard++ < 300) {
+      seen.add(id);
+      const nbs = [...(ADJ[key(line, id)] || [])].filter(v => v !== prevId);
+      if (!nbs.length) return id;
+      const fresh = nbs.filter(v => !seen.has(v));
+      if (!fresh.length) return null; // 순환선
+      const nx = fresh.length === 1 ? fresh[0] : fresh.sort((u, v) => depth(id, v) - depth(id, u))[0];
+      prevId = id; id = nx;
+    }
+    return null;
+  }
   // 급행·직통 열차가 있지만 정차역 자료를 넣지 않은 노선
   const HAS_EXPRESS = ['L1', 'L4', 'SU', 'GJ', 'GC', 'AR'];
   function name(id, line) { const s = ST[id]; return (line && s.names[line]) || s.name; }
@@ -139,7 +155,10 @@
       let prevEx = '', nextEx = '';
       if (exOk) { const ne = name(st.slice(1).find(x => ex.includes(name(x, L))), L); if (ne !== name(next, L)) nextEx = ne; }
       if (exOk) { const exs = st.slice(0, -1).filter(x => ex.includes(name(x, L))); const pe = name(exs[exs.length - 1], L); if (pe !== prev && pe !== name(board, L)) prevEx = pe; }
-      return { line: L, busNo: '', dir: name(next, L), next: name(next, L), nextEx, prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
+      const end = terminus(L, st[st.length - 2], off);
+      const endName = end ? name(end, L) : '';
+      const dir = endName && endName !== name(next, L) ? `${name(next, L)}·${endName}` : name(next, L);
+      return { line: L, busNo: '', dir, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
 
