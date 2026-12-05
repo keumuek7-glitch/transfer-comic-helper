@@ -105,12 +105,15 @@
     return id;
   }
   // 가는 방향 끝(종점). 갈림길에서는 역이 더 많은 쪽(본선)을 따른다. 순환선이면 null
-  function terminus(line, prevId, id) {
+  // 방면에 끼워 넣을 큰 역, 그리고 그대로 써도 알아보기 쉬운 종점
+  const HUBS = new Set('서울역 용산 청량리 의정부 동두천 수원 천안 인천 부평 구로 영등포 강남 잠실 고속터미널 사당 왕십리 김포공항 종로3가 동대문 신도림 노원 창동 안양 금정 부천 주안 판교 모란 수서 홍대입구 여의도 상봉 구리 양평 춘천 일산 대곡 광명 평택 오산 건대입구 천호 디지털미디어시티 공덕 합정 신촌 시청 가산디지털단지 안산 계양 검암 동탄 기흥 정자 서현 수원시청 송도'.split(' '));
+  const KNOWN_END = new Set([...HUBS, ...'소요산 개화 신사 광교 중앙보훈병원 오이도 진접 장암 마천 방화 하남검단산 오금 대화 문산 인천공항1터미널 인천공항2터미널 북한산우이 서동탄 광운대'.split(' ')]);
+  function terminus(line, prevId, id, path = []) {
     const seen = new Set([prevId]);
     const depth = (p, x) => { let n = 0, pp = p, xx = x; const s2 = new Set([p]); while (n < 300) { s2.add(xx); const nb = [...(ADJ[key(line, xx)] || [])].filter(v => !s2.has(v)); if (!nb.length) return n; pp = xx; xx = nb[0]; n++; } return n; };
     let guard = 0;
     while (guard++ < 300) {
-      seen.add(id);
+      seen.add(id); path.push(id);
       const nbs = [...(ADJ[key(line, id)] || [])].filter(v => v !== prevId);
       if (!nbs.length) return id;
       const fresh = nbs.filter(v => !seen.has(v));
@@ -155,9 +158,19 @@
       let prevEx = '', nextEx = '';
       if (exOk) { const ne = name(st.slice(1).find(x => ex.includes(name(x, L))), L); if (ne !== name(next, L)) nextEx = ne; }
       if (exOk) { const exs = st.slice(0, -1).filter(x => ex.includes(name(x, L))); const pe = name(exs[exs.length - 1], L); if (pe !== prev && pe !== name(board, L)) prevEx = pe; }
-      const end = terminus(L, st[st.length - 2], off);
+      const after = [];
+      const end = terminus(L, st[st.length - 2], off, after);
       const endName = end ? name(end, L) : '';
-      const dir = endName && endName !== name(next, L) ? `${name(next, L)}·${endName}` : name(next, L);
+      let dir = name(next, L);
+      if (endName && endName !== dir) {
+        // 낯선 종점이면 가는 방향에서 가장 가까운 큰 역을 하나 끼운다 (예: 망월사·의정부·연천)
+        let hub = '';
+        if (!KNOWN_END.has(endName)) {
+          const ahead = [...st.slice(2), ...after.slice(1)].map(x => name(x, L));
+          hub = ahead.find(nm => HUBS.has(nm) && nm !== endName) || '';
+        }
+        dir = hub ? `${dir}·${hub}·${endName}` : `${dir}·${endName}`;
+      }
       return { line: L, busNo: '', dir, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
