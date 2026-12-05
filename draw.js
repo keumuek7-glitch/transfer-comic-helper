@@ -199,7 +199,7 @@ function stationSign(ctx, x, y, w, h, name, line) {
   rr(ctx, x + w - bandW - 8, y + 8, bandW, h - 16, 6); fillStroke(ctx, line.color, 0);
   badge(ctx, x + w - bandW / 2 - 8, y + h / 2, h * 0.34, line);
   ctx.fillStyle = '#ffffff';
-  fitText(ctx, name, x + (w - bandW - 8) / 2, y + h / 2 + 2, w - bandW - 40, h * 0.55, '700');
+  fitText(ctx, name, x + (w - bandW - 8) / 2, y + h / 2 + 2, w - bandW - 40, h * 0.62, '900');
   ctx.restore();
 }
 // 노선 동그라미 표시
@@ -266,8 +266,8 @@ function sceneTrainPlatform(ctx, d) {
   poly(ctx, [[X(0) + 40, 900], [X(1) + 18, BOT(1) + 6], [X(1) + 30, BOT(1) + 6], [X(0) + 130, 900]]);
   fillStroke(ctx, '#e8b63a', 0);
   // 표지판과 기둥
-  stationSign(ctx, 800, 330, 370, 86, d.station, line);
-  pillar(ctx, 1090, 440, 760, 84, line, d.station);
+  stationSign(ctx, 640, 300, 540, 130, d.station, line);
+  pillar(ctx, 1090, 470, 760, 84, line, d.station);
   drawElder(ctx, 900, 820, 0.82, -1);
   drawAttendant(ctx, 360, 880, 1.0, 1);
 }
@@ -340,7 +340,7 @@ function transferSign(ctx, x, y, w, h, line, dir) {
 // 아래쪽 역 이름 띠: [탄 다음 역] → [내리기 직전 역] → [내리는 역]
 function stationStrip(ctx, items, line) {
   if (!items || !items.length) return;
-  const y = 700, h = 172, x0 = 32, x1 = W - 32, gap = 40;
+  const y = 700, h = 172, x0 = 28, x1 = W - 28, gap = 58;
   const n = items.length, bw = (x1 - x0 - gap * (n - 1)) / n;
   items.forEach((it, i) => {
     const x = x0 + i * (bw + gap);
@@ -353,8 +353,11 @@ function stationStrip(ctx, items, line) {
     if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 148, bw - 24, 36, '900'); }
     if (i < n - 1) {
       const ax = x + bw + gap / 2, ay = y + h / 2;
-      ctx.fillStyle = line.color; ctx.strokeStyle = INK; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(ax - 13, ay - 24); ctx.lineTo(ax + 15, ay); ctx.lineTo(ax - 13, ay + 24); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // 굵고 또렷한 화살표: 흰 테두리 + 진한 빨강
+      ctx.beginPath(); ctx.moveTo(ax - 20, ay - 40); ctx.lineTo(ax + 24, ay); ctx.lineTo(ax - 20, ay + 40); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 12; ctx.stroke();
+      ctx.fillStyle = '#d62828'; ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke();
     }
   });
 }
