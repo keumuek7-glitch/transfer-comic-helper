@@ -68,3 +68,6 @@ button.big.back-btn { margin-top: 10px; background: #ffd9cf; }
 #kakao-bar { position: sticky; top: 0; z-index: 15; background: #3c1e1e; color: #fff; padding: 12px 14px; font-size: 17px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 #kakao-bar[hidden] { display: none; }
 #kakao-bar button { margin-left: auto; background: #fee500; color: #1f1f1f; border: 0; border-radius: 10px; padding: 10px 14px; font-size: 17px; font-weight: 800; }
+.press-bar .press-msg, .press-bar .press-sub { flex: 1 1 100%; min-width: 0; }
+.press-bar .press-sub { font-size: 16px; }
+#press img { max-width: 720px; margin-left: auto; margin-right: auto; }
