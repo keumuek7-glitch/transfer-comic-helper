@@ -71,3 +71,7 @@ button.big.back-btn { margin-top: 10px; background: #ffd9cf; }
 .press-bar .press-msg, .press-bar .press-sub { flex: 1 1 100%; min-width: 0; }
 .press-bar .press-sub { font-size: 16px; }
 #press img { max-width: 720px; margin-left: auto; margin-right: auto; }
+.suggest { margin: -6px 0 12px; border: 2px solid #3d6fd6; border-radius: 12px; background: #fff; overflow: hidden; }
+.suggest[hidden] { display: none; }
+.suggest .sg { display: block; width: 100%; text-align: left; font-size: 20px; padding: 12px 14px; border: 0; border-bottom: 1px solid #e3e3e3; background: #fff; color: #1f1f1f; border-radius: 0; }
+.suggest .sg:last-child { border-bottom: 0; }

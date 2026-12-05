@@ -24,12 +24,13 @@
   <section class="way finder">
     <h2>1. 어디서 어디로 가세요?</h2>
     <label>출발역 (집 근처 역)
-      <input id="f-from" list="station-list" placeholder="예: 수지구청" autocomplete="off">
+      <input id="f-from" placeholder="예: 수지구청" autocomplete="off" autocorrect="off" spellcheck="false">
     </label>
+    <div class="suggest" data-for="f-from" hidden></div>
     <label>도착역 (가실 곳 근처 역)
-      <input id="f-to" list="station-list" placeholder="예: 영등포" autocomplete="off">
+      <input id="f-to" placeholder="예: 영등포" autocomplete="off" autocorrect="off" spellcheck="false">
     </label>
-    <datalist id="station-list"></datalist>
+    <div class="suggest" data-for="f-to" hidden></div>
     <button class="big make" data-act="find">환승 경로 자동으로 찾기</button>
     <p class="small">수도권 지하철·전철 24개 노선(버스 제외)의 역 순서로 갈아타기가 가장 적은 길을 찾아, 갈 때·올 때 만화를 바로 만들어요.</p>
     <div id="summary"></div>
