@@ -69,12 +69,12 @@
 
   <section id="result" hidden>
     <h2>완성된 만화</h2>
-    <p class="small">갈 때·올 때 큰 글씨 그림을 <b>한 번에 한 장씩</b> 차례로 보내요. 한 장 보내고 이 화면으로 돌아와 <b>"다음 장 보내기"</b>를 누르세요. 받는 사람은 처음에 한 번 고르면 다음부터는 같은 대화창을 고르면 돼요.</p>
-    <button class="big" data-act="bigShare" data-way="all">한 장씩 연속으로 보내기</button>
-    <button class="big back-btn" data-act="sms" data-way="all">문자 버전 보내기</button>
-    <div id="big-preview" class="bigs"></div>
+    <p class="small">갈 때·올 때 만화 컷을 <b>한 번에 한 컷씩</b> 차례로 보내요. 한 컷 보내고 이 화면으로 돌아와 <b>"다음 컷 보내기"</b>를 누르세요. 받는 사람은 처음에 한 번 고르면 다음부터는 같은 대화창을 고르면 돼요. 폴더폰이면 <b>문자</b> 버튼으로 컷마다 글자 문자를 한 통씩 보내세요.</p>
+    <button class="big" data-act="seq" data-kind="comic">만화 한 컷씩 보내기</button>
+    <button class="big back-btn" data-act="seq" data-kind="text">문자 한 컷씩 보내기</button>
+    <div id="panels"></div>
+    <div id="big-preview" class="bigs" hidden></div>
     <div id="long-preview" class="long" hidden></div>
-    <div id="panels" hidden></div>
   </section>
 </main>
 <div id="press" hidden>

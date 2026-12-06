@@ -130,6 +130,7 @@ document.addEventListener('click', e => {
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
   if (act === 'bigShare') bigShareNext(b.dataset.way);
+  if (act === 'seq') seqNext(b.dataset.kind);
   if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
   if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
@@ -271,6 +272,49 @@ async function bigShareNext(key) {
   bigNext[key]++; bigLabel(key);
   if (bigNext[key] < list.length) toast(`${bigNext[key]}번째 장을 보냈어요. 이어서 "다음 장 보내기"를 누르세요.`);
 }
+// 만화·문자 모두 왕복 컷을 한 번에 한 컷씩 차례로 보낸다
+let seqIdx = { comic: 0, text: 0 };
+const flat = parts => (parts || []).map(x => x.t).join('');
+function panelText(p) {
+  const total = panelsMade.filter(q => q.way === p.way).length;
+  const out = [`[${p.way === 'go' ? '갈 때' : '올 때'} ${p.num}/${total}] ${flat(p.head)}`];
+  if (p.scene === 'overview') out.push(p.stops.map(s => bare(s.name)).join(' → '));
+  if (flat(p.sub)) out.push(flat(p.sub));
+  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}`).join(' → '));
+  if (flat(p.hint)) out.push(flat(p.hint));
+  return out.join('\n');
+}
+function seqLabel(kind) {
+  const b = document.querySelector(`[data-act=seq][data-kind="${kind}"]`); if (!b) return;
+  const n = panelsMade.length, i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
+  b.textContent = i >= n ? `${w} ${n}컷 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `${w} 한 컷씩 보내기 (1/${n})` : `${w} 다음 컷 보내기 (${i + 1}/${n})`;
+  b.classList.toggle('done', i >= n);
+}
+async function seqNext(kind) {
+  const n = panelsMade.length; if (!n) return;
+  if (seqIdx[kind] >= n) { seqIdx[kind] = 0; seqLabel(kind); toast('첫 컷부터 다시 보낼 수 있어요.'); return; }
+  const p = panelsMade[seqIdx[kind]];
+  if (kind === 'text') {
+    const text = panelText(p);
+    seqIdx[kind]++; seqLabel(kind);
+    if (!IS_MOBILE) {
+      try { await navigator.clipboard.writeText(text); toast(`${seqIdx[kind]}번째 문자 내용을 복사했어요. 붙여 넣어 보내세요.`); }
+      catch (e) { prompt('아래 내용을 복사하세요', text); }
+      return;
+    }
+    const ios = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+    location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
+    return;
+  }
+  let sent = false;
+  if (IS_MOBILE && !EMBEDDED && navigator.canShare && navigator.share) {
+    try { if (navigator.canShare({ files: [p.file] })) { await navigator.share({ files: [p.file], title: `${p.way === 'go' ? '갈 때' : '올 때'} ${p.num}` }); sent = true; } }
+    catch (e) { if (e.name === 'AbortError') { toast('보내지 않았어요. 다시 누르면 같은 컷을 보내요.'); return; } }
+  }
+  if (!sent) await shareFiles([p]);
+  seqIdx[kind]++; seqLabel(kind);
+  if (seqIdx[kind] < n) toast(`${seqIdx[kind]}번째 컷을 보냈어요. 이어서 "다음 컷 보내기"를 누르세요.`);
+}
 async function make() {
   const problems = [];
   ['go', 'back'].forEach(key => {
@@ -307,9 +351,6 @@ async function make() {
       card.className = 'card';
       const img = new Image(); img.src = URL.createObjectURL(p.blob); img.alt = `${key === 'go' ? '갈 때' : '올 때'} ${p.num}번 컷`;
       card.appendChild(img);
-      const row = document.createElement('div'); row.className = 'row';
-      row.innerHTML = `<button class="ghost" data-act="share1" data-k="${k}">이 컷만 보내기</button><button class="ghost" data-act="save1" data-k="${k}">이 컷만 저장</button>`;
-      card.appendChild(row);
       sec.appendChild(card);
     }
     box.appendChild(sec);
@@ -344,7 +385,7 @@ async function make() {
     }
     bigMade[key] = cards;
   }
-  bigNext = { go: 0, back: 0, all: 0 }; bigLabel('all');
+  bigNext = { go: 0, back: 0, all: 0 }; seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
