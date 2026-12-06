@@ -249,16 +249,17 @@ function buildPanels(way, key) {
 let panelsMade = [];
 let longImages = {};
 let bigMade = {};
-let bigNext = { go: 0, back: 0 };
+let bigNext = { go: 0, back: 0, all: 0 };
 // 폴더폰은 한 문자에 여러 장이 묶이면 옆으로 넘겨 봐야 해서, 한 번에 한 장씩 따로 보낸다
+function bigList(key) { return key === 'all' ? [...(bigMade.go || []), ...(bigMade.back || [])] : (bigMade[key] || []); }
 function bigLabel(key) {
   const b = document.querySelector(`[data-act=bigShare][data-way="${key}"]`); if (!b) return;
-  const n = (bigMade[key] || []).length, i = bigNext[key], w = key === 'go' ? '갈 때' : '올 때';
-  b.textContent = i >= n ? `${w} ${n}장 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `폴더폰 ${w} 1번째 장 보내기 (1/${n})` : `${w} 다음 장 보내기 (${i + 1}/${n})`;
+  const n = bigList(key).length, i = bigNext[key] || 0;
+  b.textContent = i >= n ? `${n}장 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `한 장씩 연속으로 보내기 (1/${n})` : `다음 장 보내기 (${i + 1}/${n})`;
   b.classList.toggle('done', i >= n);
 }
 async function bigShareNext(key) {
-  const list = bigMade[key] || []; if (!list.length) return;
+  const list = bigList(key); if (!list.length) return;
   if (bigNext[key] >= list.length) { bigNext[key] = 0; bigLabel(key); toast('처음 장부터 다시 보낼 수 있어요.'); return; }
   const c = list[bigNext[key]];
   let sent = false;
@@ -343,7 +344,7 @@ async function make() {
     }
     bigMade[key] = cards;
   }
-  bigNext = { go: 0, back: 0 }; bigLabel('go'); bigLabel('back');
+  bigNext = { go: 0, back: 0, all: 0 }; bigLabel('all');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   $('#result').scrollIntoView({ behavior: 'smooth' });
@@ -441,7 +442,7 @@ async function shareFiles(list) {
 }
 // 문자 앱을 본문이 채워진 채로 연다 (PC는 글을 복사)
 async function sendSms(key) {
-  const text = bigSmsText(state[key], key);
+  const text = key === 'all' ? [bigSmsText(state.go, 'go'), bigSmsText(state.back, 'back')].filter(Boolean).join('\n\n') : bigSmsText(state[key], key);
   if (!text) return;
   if (!IS_MOBILE) {
     try { await navigator.clipboard.writeText(text); toast('문자 내용을 복사했어요. 휴대폰 문자나 카톡 PC에 붙여 넣으세요.'); }
