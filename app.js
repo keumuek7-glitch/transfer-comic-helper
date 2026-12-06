@@ -131,6 +131,7 @@ document.addEventListener('click', e => {
   if (act === 'link') copyLink();
   if (act === 'bigShare') bigShareNext(b.dataset.way);
   if (act === 'seq') seqNext(b.dataset.kind);
+  if (act === 'allText') sendText(panelsMade.map(panelText).join('\n\n'), '문자 내용 전체를 복사했어요. 붙여 넣어 보내세요.');
   if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
   if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
@@ -289,6 +290,16 @@ function seqLabel(kind) {
   const n = panelsMade.length, i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
   b.textContent = i >= n ? `${w} ${n}컷 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `${w} 한 컷씩 보내기 (1/${n})` : `${w} 다음 컷 보내기 (${i + 1}/${n})`;
   b.classList.toggle('done', i >= n);
+}
+async function sendText(text, pcMsg) {
+  if (!text) return;
+  if (!IS_MOBILE) {
+    try { await navigator.clipboard.writeText(text); toast(pcMsg); }
+    catch (e) { prompt('아래 내용을 복사하세요', text); }
+    return;
+  }
+  const ios = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+  location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
 }
 async function seqNext(kind) {
   const n = panelsMade.length; if (!n) return;
