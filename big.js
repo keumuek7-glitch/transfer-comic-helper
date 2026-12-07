@@ -13,6 +13,7 @@ function buildBigCards(way, key) {
   if (!legs.length || !way.start) return [];
   const label = key === 'go' ? '갈 때' : '올 때';
   const last = legs[legs.length - 1];
+  const time = wayTime(way);
   const cards = [];
   cards.push({
     lines: [
@@ -20,6 +21,7 @@ function buildBigCards(way, key) {
       { t: '▼', c: '#888', max: 70 },
       { t: bare(last.off), max: 150 },
       { t: legs.length > 1 ? xferWord(legs.length - 1) : '한 번에 가요', c: BIG_RED, max: 90 },
+      ...(time ? [{ t: `총 약 ${time.total}분`, max: 90 }] : []),
     ],
   });
   legs.forEach((leg, i) => {
@@ -115,12 +117,15 @@ function bigSmsText(way, key) {
   const legs = way.legs.filter(l => l.off);
   if (!legs.length || !way.start) return '';
   const last = legs[legs.length - 1];
+  const time = wayTime(way);
   const out = [`[${key === 'go' ? '갈 때' : '올 때'}] ${bare(way.start)} → ${bare(last.off)}`];
+  if (time) out.push(`총 약 ${time.total}분 (${timeParts(time).join(' · ')}, 기다리는 시간 빼고 어림)`);
   legs.forEach((leg, i) => {
+    const m = time ? time.per[way.legs.indexOf(leg)] : 0;
     const L = LINE_BY_ID[leg.line];
     const color = L.colorName ? `(${L.colorName})` : '';
     const d = leg.dir ? ` ${bigDir(leg.dir)}.` : '';
-    out.push(`${i + 1}. ${i === 0 ? bare(way.start) + '에서 ' : ''}${L.name}${color}${i === 0 ? ' 타요' : euro(L.colorName || L.name) + ' 갈아타요'}.${d} ${bare(leg.off)}에서 내려요.${!L.bus && leg.auto && leg.warn ? ' ' + leg.warn : ''}`);
+    out.push(`${i + 1}. ${i === 0 ? bare(way.start) + '에서 ' : ''}${L.name}${color}${i === 0 ? ' 타요' : euro(L.colorName || L.name) + ' 갈아타요'}.${d} ${bare(leg.off)}에서 내려요.${m ? ` (약 ${m}분)` : ''}${!L.bus && leg.auto && leg.warn ? ' ' + leg.warn : ''}`);
   });
   out.push(way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구로 나가요.` : '"나가는 곳" 따라 나가요.');
   return out.join('\n');

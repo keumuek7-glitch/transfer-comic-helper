@@ -183,12 +183,51 @@ function overviewDir(legs) {
   if (parts.length >= 2) names.push(parts[parts.length - 1]);
   return dirText([...new Set(names)].join('·'));
 }
+// 대략 걸리는 시간(사용자 요청 12-08). 시간표·실시간 자료가 없어 정거장 수로 어림한다. 기다리는 시간은 넣지 않는다.
+// 지하철 한 역 2분(역 사이가 먼 공항철도 4분·경춘선 3분·GTX-A 6분), 버스는 정류장 사이 거리로 어림(bus-route.js의 mins,
+// 없으면 한 정거장 2분), 지하철끼리 갈아타기 5분, 걷기 50m에 1분
+const MIN_PER = { subway: 2, AR: 4, GC: 3, GA: 6, bus: 2 }, XFER_MIN = 5, WALK_M_PER_MIN = 50;
+const walkMin = m => (m > 0 ? Math.ceil(m / WALK_M_PER_MIN) : 0);
+function legMinutes(way, i) {
+  const leg = way.legs[i], L = LINE_BY_ID[leg.line];
+  if (!L || !leg.off) return 0;
+  if (L.bus) return leg.mins > 0 ? leg.mins : leg.count > 0 ? leg.count * MIN_PER.bus : 0;
+  const n = leg.auto && leg.count > 0 ? leg.count : (ROUTER.lineStops(leg.line, boardOf(way, i), leg.off) || {}).count;
+  return n ? n * (MIN_PER[leg.line] || MIN_PER.subway) : 0;
+}
+function wayTime(way) {
+  const legs = way.legs.filter(l => l.off);
+  if (!legs.length || !way.start) return null;
+  const per = way.legs.map((l, i) => legMinutes(way, i));
+  if (way.legs.some((l, i) => l.off && !per[i])) return null; // 하나라도 어림할 수 없으면 시간을 말하지 않는다
+  let subway = 0, bus = 0, other = walkMin(way.walkStartM) + walkMin(way.walkEndM);
+  way.legs.forEach((l, i) => {
+    if (!l.off) return;
+    if (LINE_BY_ID[l.line].bus) bus += per[i]; else subway += per[i];
+    other += walkMin(l.walkM);
+    const p = i > 0 ? LINE_BY_ID[way.legs[i - 1].line] : null;
+    if (p && !p.bus && !LINE_BY_ID[l.line].bus && !l.walkM) other += XFER_MIN; // 역 안에서 갈아타기
+  });
+  const raw = subway + bus + other;
+  return { per, subway, bus, total: Math.max(5, Math.ceil(raw / 5) * 5) };
+}
+function timeParts(t) {
+  return [t.subway ? `지하철 약 ${t.subway}분` : '', t.bus ? `버스 약 ${t.bus}분` : ''].filter(Boolean);
+}
+// 첫 컷에 넣는 줄: 총 약 N분 (지하철 약 N분 · 버스 약 N분)
+function timeRuns(t) {
+  const parts = timeParts(t);
+  return [{ t: `총 약 ${t.total}분`, c: '#c0392b' }, { t: ` (${parts.length ? parts.join(' · ') + ', ' : ''}기다리는 시간 빼고 어림)`, c: '#333' }];
+}
+
 function buildPanels(way, key) {
   const legs = way.legs.filter(l => l.off || l.dir);
   const out = [];
   const last = legs[legs.length - 1];
   const destName = last ? last.off : '';
   if (!legs.length || !way.start) return out;
+  const time = wayTime(way);
+  const minOf = leg => (time ? time.per[way.legs.indexOf(leg)] : 0);
   // 구간이 2개 이하이면 첫 컷은 "오늘 가는 길 한눈에"
   if (legs.length + 1 < 4) {
     const stops = [{ name: way.start, line: LINE_BY_ID[legs[0].line] }, ...legs.map((l, i) => ({ name: l.off, line: LINE_BY_ID[(legs[i + 1] || l).line] }))];
@@ -196,7 +235,7 @@ function buildPanels(way, key) {
       scene: 'overview', stops,
       head: [{ t: (key === 'go' ? '오늘 갈 길' : '집에 오는 길') + (legs.length > 1 ? ` (${xferWord(legs.length - 1)})` : '') }],
       sub: [{ t: overviewDir(legs) }],
-      hint: [],
+      hint: time ? timeRuns(time) : [],
     });
   }
   legs.forEach((leg, i) => {
@@ -208,7 +247,9 @@ function buildPanels(way, key) {
     const ride = L.bus ? (leg.busNo ? leg.busNo + '번 버스' : '버스') : L.name;
     const busColor = L.bus && L.colorName ? `(${L.colorName})` : '';
     const head = [{ t: ride + (L.colorName && !L.bus ? `(${L.colorName})` : busColor), c: L.text }, { t: i === 0 ? ' 타기' : ' 갈아타기' }];
+    const min = minOf(leg);
     const sub = leg.dir ? [{ t: dirText(leg.dir) }] : [];
+    if (min && !L.bus) sub.push({ t: `${sub.length ? ' · ' : ''}약 ${min}분`, c: '#1a5fb4' });
     const warnText = leg.auto ? (leg.warn || '') : (leg.hint || '');
     const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
     // 역 ↔ 정류장 걷기 안내 (버스판)
@@ -258,7 +299,7 @@ function buildPanels(way, key) {
       out.push({
         scene: 'bus', line: L, station: sh(leg.board || board), busNo: leg.busNo, strip: s1,
         head: [{ t: busName, c: L.text }, { t: ' 타는 곳' }],
-        sub: leg.dir ? [{ t: dirText(sh(leg.dir)) }] : [],
+        sub: [...(leg.dir ? [{ t: dirText(sh(leg.dir)) }] : []), ...(min ? [{ t: `${leg.dir ? ' · ' : ''}약 ${min}분`, c: '#1a5fb4' }] : [])],
         hint: walk ? [{ t: walk, c: '#333' }] : [],
       });
       const s2 = [];
@@ -295,6 +336,8 @@ function buildPanels(way, key) {
       : [{ t: lastL.bus ? '천천히 내리세요' : '"나가는 곳" 따라 나가요' }],
     hint: [...(way.walkEnd ? [{ t: way.walkEnd + (way.note ? ' · ' : ''), c: '#c0392b' }] : []), ...(way.note ? [{ t: way.note, c: '#333' }] : [])],
   });
+  // 첫 컷이 '한눈에' 컷이 아니면(구간 3개 이상) 첫 컷 아래에 총 시간을 넣는다
+  if (time && out[0] && out[0].scene !== 'overview') out[0].hint = [...timeRuns(time), ...(out[0].hint.length ? [{ t: ' · ' }, ...out[0].hint] : [])];
   out.forEach((p, k) => { p.num = k + 1; p.way = key; });
   return out;
 }
@@ -591,7 +634,8 @@ function pickStation(inputId, label) {
 function renderSummary(gt, bt) {
   const row = (key, label) => {
     const way = state[key];
-    return `<div class="sum-way"><b>${label}</b> (${xferWord(way.legs.length - 1)})<ol>${way.legs.map((l, i) => {
+    const t = wayTime(way);
+    return `<div class="sum-way"><b>${label}</b> (${xferWord(way.legs.length - 1)}${t ? `, 총 약 ${t.total}분` : ''})<ol>${way.legs.map((l, i) => {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? `${l.busNo}번 버스` : L.name;
       const w = !L.bus && l.warn ? `<br><b class="sum-warn">${esc(l.warn)}</b>` : '';
@@ -624,8 +668,8 @@ function findRouteBus() {
   const go = BUS.find(a, b), back = BUS.find(b, a);
   if (!go || !back) { toast('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.'); return; }
   const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
-  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
-  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary();
