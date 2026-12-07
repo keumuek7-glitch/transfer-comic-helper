@@ -1,0 +1,36 @@
+// 노선 정보: 공식 노선색(대략값), 사람이 부르는 색 이름, 표지판에 쓰는 짧은 이름
+// text: 흰 바탕 위 글자로 쓸 때 잘 보이도록 진하게 한 색
+const LINES = [
+  { id: 'L1', name: '1호선', short: '1', color: '#0052A4', text: '#0052A4', colorName: '파란색' },
+  { id: 'L2', name: '2호선', short: '2', color: '#00A84D', text: '#008a3e', colorName: '초록색' },
+  { id: 'L3', name: '3호선', short: '3', color: '#EF7C1C', text: '#d0640a', colorName: '주황색' },
+  { id: 'L4', name: '4호선', short: '4', color: '#00A5DE', text: '#0088b8', colorName: '하늘색' },
+  { id: 'L5', name: '5호선', short: '5', color: '#996CAC', text: '#7f4f96', colorName: '보라색' },
+  { id: 'L6', name: '6호선', short: '6', color: '#CD7C2F', text: '#a86020', colorName: '황토색' },
+  { id: 'L7', name: '7호선', short: '7', color: '#747F00', text: '#5f6800', colorName: '올리브색' },
+  { id: 'L8', name: '8호선', short: '8', color: '#E6186C', text: '#c8105a', colorName: '분홍색' },
+  { id: 'L9', name: '9호선', short: '9', color: '#BDB092', text: '#9a8650', colorName: '골드색' },
+  { id: 'SB', name: '신분당선', short: '신분당', color: '#D4003B', text: '#b0002f', colorName: '빨간색' },
+  { id: 'SU', name: '수인분당선', short: '수인분당', color: '#F5A200', text: '#c98200', colorName: '노란색' },
+  { id: 'GJ', name: '경의중앙선', short: '경의중앙', color: '#77C4A3', text: '#3f9d78', colorName: '청록색' },
+  { id: 'AR', name: '공항철도', short: '공항', color: '#0090D2', text: '#0078b0', colorName: '파란색' },
+  { id: 'GC', name: '경춘선', short: '경춘', color: '#0C8E72', text: '#0a7a62', colorName: '초록색' },
+  { id: 'GG', name: '경강선', short: '경강', color: '#0054A6', text: '#0054A6', colorName: '파란색' },
+  { id: 'SH', name: '서해선', short: '서해', color: '#8FC31F', text: '#6a9a10', colorName: '연두색' },
+  { id: 'UI', name: '우이신설선', short: '우이', color: '#B0CE18', text: '#86a010', colorName: '연두색' },
+  { id: 'SL', name: '신림선', short: '신림', color: '#6789CA', text: '#4a6db0', colorName: '파란색' },
+  { id: 'GA', name: 'GTX-A', short: 'GTX-A', color: '#9A6292', text: '#82497a', colorName: '보라색' },
+  { id: 'IC1', name: '인천1호선', short: '인천1', color: '#7CA8D5', text: '#4f80b5', colorName: '하늘색' },
+  { id: 'IC2', name: '인천2호선', short: '인천2', color: '#ED8B00', text: '#c87400', colorName: '주황색' },
+  { id: 'EV', name: '용인에버라인', short: '에버', color: '#509F22', text: '#3f8418', colorName: '초록색' },
+  { id: 'UJ', name: '의정부경전철', short: '의정부', color: '#FDA600', text: '#c98400', colorName: '주황색' },
+  { id: 'GP', name: '김포골드라인', short: '김포', color: '#A17800', text: '#8a6600', colorName: '금색' },
+  // 버스
+  { id: 'BUS_B', name: '간선버스', short: '버스', color: '#0068B7', text: '#0068B7', colorName: '파란색', bus: true },
+  { id: 'BUS_G', name: '지선버스', short: '버스', color: '#53B332', text: '#3e8f22', colorName: '초록색', bus: true },
+  { id: 'BUS_R', name: '광역버스', short: '버스', color: '#E60012', text: '#c4000f', colorName: '빨간색', bus: true },
+  { id: 'BUS_V', name: '마을버스', short: '버스', color: '#53B332', text: '#3e8f22', colorName: '초록색', bus: true },
+  { id: 'BUS_Y', name: '순환버스', short: '버스', color: '#F2B70A', text: '#b88a00', colorName: '노란색', bus: true },
+  { id: 'BUS_E', name: '일반버스', short: '버스', color: '#3a8f5c', text: '#2c7449', colorName: '', bus: true },
+];
+const LINE_BY_ID = Object.fromEntries(LINES.map(l => [l.id, l]));
