@@ -4,7 +4,9 @@
 (function () {
   const R = window.ROUTER;
   const { ADJ, changeSet, key } = R;
-  const { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } = R.COST;
+  const { STOP, SAME_LINE_CHANGE, STOP_BY_LINE } = R.COST;
+  // 사용자 결정(12-07): 갈아타기를 더 피한다. 이 계산기 안에서는 모든 갈아타기를 XFER로 센다.
+  const XFER = (typeof window !== 'undefined' && window.BUS_XFER) || 60;
   const BUS_STOP = 3;               // 버스 한 정거장(지하철보다 조금 느리게 본다)
   const walkCost = m => 4 + m / 100; // 역 ↔ 정류장 걷기(100m마다 1)
 
@@ -169,13 +171,13 @@
           if (fromId && changeSet.has(`${line}|${id}|${fromId}|${nb}`)) c += SAME_LINE_CHANGE;
           relax(d + c, `T|${nb}|${line}|${id}`, s);
         }
-        for (const l2 of R.ST[id].lines) if (l2 !== line) relax(d + TRANSFER, `T|${id}|${l2}|`, s);
+        for (const l2 of R.ST[id].lines) if (l2 !== line) relax(d + XFER, `T|${id}|${l2}|`, s);
         if (id !== fromStation || fromId) // 출발역에서 바로 걸어가는 건 위에서 넣었다
-          for (const [g, m] of D.stationStops.get(id) || []) relax(d + TRANSFER + walkCost(m), `W|${g}`, s, { walk: m, station: id });
+          for (const [g, m] of D.stationStops.get(id) || []) relax(d + XFER + walkCost(m), `W|${g}`, s, { walk: m, station: id });
       } else if (p[0] === 'W' || p[0] === 'P') {
         const g = +p[1];
         if (toStops && toStops.has(g)) relax(d, 'END', s);
-        const c = p[0] === 'W' ? 0 : TRANSFER;
+        const c = p[0] === 'W' ? 0 : XFER;
         for (const [ri, pos] of D.stopRoutes.get(g) || []) if (pos + 1 < D.routes[ri].seq.length) relax(d + c, `B|${ri}|${pos}`, s);
       } else if (p[0] === 'B') {
         const ri = +p[1], pos = +p[2], r = D.routes[ri];
@@ -185,7 +187,7 @@
           relax(d, `P|${g}`, s);
           for (const [id, m] of D.stopStations.get(g) || []) {
             if (id === toStation) relax(d + walkCost(m), 'END', s, { walk: m, station: id });
-            for (const line of R.ST[id].lines) relax(d + TRANSFER + walkCost(m), `T|${id}|${line}|`, s, { walk: m, station: id });
+            for (const line of R.ST[id].lines) relax(d + XFER + walkCost(m), `T|${id}|${line}|`, s, { walk: m, station: id });
           }
         }
         if (pos + 1 < r.seq.length) relax(d + BUS_STOP, `B|${ri}|${pos + 1}`, s);
