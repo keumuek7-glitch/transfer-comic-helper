@@ -239,6 +239,36 @@ function buildPanels(way, key) {
       strip.push({ k: '갈아타요!', v: bare(leg.off), off: true });
       // 이 컷의 목적지는 갈아타는 역: 마지막 '내리기 전 역'은 다음 컷에 나오므로 넣지 않는다
     }
+    if (L.bus && leg.auto) {
+      // 버스는 한 컷에 넣으면 글자가 작아져서 두 컷으로 나눈다(사용자 요청 12-07)
+      // ① 타는 곳: 어느 정류장에서, 어느 방면, 탄 다음 정류장
+      // ② 내리는 곳: 몇 번째, 내리기 전 정류장 → 내려요
+      const sh = window.BUS ? BUS.shortStop : (x => x);
+      const busName = `${leg.busNo}번 버스${busColor}`;
+      const walk = leg.walkIn ? leg.walkIn.replace(/ 정류장까지 약 (\d+)m 걸어요$/, ' 정류장까지 $1m').replace(/^(.+?)에서 나와 .+ 정류장까지 (\d+m)$/, '$1에서 나와 $2 걸어요') : '';
+      const s1 = [];
+      if (leg.dir && sh(leg.dir) !== sh(leg.next)) s1.push({ k: '방면', v: sh(leg.dir).replace(/\s*방면$/, '') });
+      if (leg.next && leg.next !== leg.off) s1.push({ k: '탄 다음 정류장', v: sh(leg.next) });
+      out.push({
+        scene: 'bus', line: L, station: sh(leg.board || board), busNo: leg.busNo, strip: s1,
+        head: [{ t: busName, c: L.text }, { t: ' 타는 곳' }],
+        sub: [{ t: `${sh(leg.board || board)} 정류장` }],
+        hint: walk ? [{ t: walk, c: '#333' }] : [],
+      });
+      const s2 = [];
+      if (leg.next === leg.off) s2.push({ k: '바로 다음 정류장', v: sh(leg.off), off: true });
+      else {
+        if (leg.prev && leg.prev !== leg.next) s2.push({ k: '내리기 전 정류장', v: sh(leg.prev) });
+        s2.push({ k: '내려요!', v: sh(leg.off), off: true });
+      }
+      out.push({
+        scene: 'bus', line: L, station: sh(leg.off), busNo: leg.busNo, strip: s2,
+        head: [{ t: busName, c: L.text }, { t: ' 타고 가요' }],
+        sub: [{ t: leg.count > 1 ? `${leg.count}번째 정류장에서 내려요` : '바로 다음 정류장에서 내려요', c: '#c0392b' }],
+        hint: [],
+      });
+      return;
+    }
     out.push({
       scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
       line: L, station: bare(board), busNo: leg.busNo, dir: leg.dir ? dirText(leg.dir) : '', strip,
