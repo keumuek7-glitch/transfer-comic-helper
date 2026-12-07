@@ -207,5 +207,5 @@
     const leg = toLegs([{ line, stations: st }])[0];
     return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx, count: st.length - 1 };
   }
-  window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, name };
+  window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, name, ADJ, changeSet, key, parse, COST: { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } };
 })();
