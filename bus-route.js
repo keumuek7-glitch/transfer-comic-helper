@@ -11,7 +11,8 @@
   const walkCost = m => 4 + m / 100; // 역 ↔ 정류장 걷기(100m마다 1)
 
   // 심야(N+숫자·숫자+N 끝·심야·올빼미)와 새벽 전용(새벽A741·22(새벽) 등)은 낮에 안 다녀서 뺀다(사용자 결정 12-07·12-08)
-  const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽/;
+  // 출근·퇴근 시간에만 다니거나 예약해야 타는 노선(8442출근·P9110(출근)·3002예약 등)도 뺀다(사용자 결정 12-08)
+  const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
   const DATA_V = '20261207f';
@@ -56,7 +57,7 @@
     const routes = [];  // { reg, name, seq:[gid], turn, type }
     for (const [reg, d] of Object.entries(regs))
       d.routes.forEach(([name, seq, turn, type]) => {
-        if (NIGHT.test(name)) return; // 심야·새벽 버스는 낮에 안 다녀서 뺀다
+        if (NIGHT.test(name)) return; // 심야·새벽·출퇴근 전용·예약 버스는 아무 때나 탈 수 없어서 뺀다
         const gseq = seq.map(i => gidOf[reg][i]);
         let turnGuess = false;
         if (turn < 0 && gseq.length > 2) {
