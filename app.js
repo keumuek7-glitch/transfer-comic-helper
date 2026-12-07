@@ -163,6 +163,8 @@ function euro(w) { // 받침에 따라 '로' / '으로'
   if (c < 0 || c > 11171) return '로';
   const jong = c % 28; return (jong === 0 || jong === 8) ? '로' : '으로';
 }
+// 숫자 '1번'이 버스 번호처럼 읽혀 헷갈리므로 갈아타는 횟수는 글자로 (사용자 요청 12-07)
+function xferWord(n) { return n <= 0 ? '갈아타지 않아요' : `${['', '한', '두', '세', '네', '다섯'][n] || n} 번 갈아타요`; }
 function bare(name) { return (name || '').replace(/역$/, ''); }
 function dirText(d) { return /방면$/.test(d) ? d : d + ' 방면'; }
 function lineRun(L, busNo) {
@@ -190,7 +192,7 @@ function buildPanels(way, key) {
     const stops = [{ name: way.start, line: LINE_BY_ID[legs[0].line] }, ...legs.map((l, i) => ({ name: l.off, line: LINE_BY_ID[(legs[i + 1] || l).line] }))];
     out.push({
       scene: 'overview', stops,
-      head: [{ t: (key === 'go' ? '오늘 갈 길' : '집에 오는 길') + (legs.length > 1 ? ` (갈아타기 ${legs.length - 1}번)` : '') }],
+      head: [{ t: (key === 'go' ? '오늘 갈 길' : '집에 오는 길') + (legs.length > 1 ? ` (${xferWord(legs.length - 1)})` : '') }],
       sub: [{ t: overviewDir(legs) }],
       hint: [],
     });
@@ -220,7 +222,7 @@ function buildPanels(way, key) {
         const sh = window.BUS ? BUS.shortStop : (x => x);
         strip.push({ k: '탄 다음 정류장', v: sh(leg.next) });
         if (leg.prev && leg.prev !== leg.next) strip.push({ k: `내리기 전 정류장`, v: sh(leg.prev) });
-        strip.push({ k: `${leg.count}번째에서 내려요!`, v: leg.off, off: true });
+        strip.push({ k: "내려요!", v: leg.off, off: true });
       }
     }
     if (!leg.next && leg.off) strip.push({ k: '내려요!', v: bare(leg.off), off: true });
@@ -242,29 +244,28 @@ function buildPanels(way, key) {
     if (L.bus && leg.auto) {
       // 버스는 한 컷에 넣으면 글자가 작아져서 두 컷으로 나눈다(사용자 요청 12-07)
       // ① 타는 곳: 어느 정류장에서, 어느 방면, 탄 다음 정류장
-      // ② 내리는 곳: 몇 번째, 내리기 전 정류장 → 내려요
+      // ② 내리는 곳: 내리기 직전 정류장 → 내리는 정류장 (몇 번째는 버스 번호처럼 읽혀 쓰지 않음)
       const sh = window.BUS ? BUS.shortStop : (x => x);
       const busName = `${leg.busNo}번 버스${busColor}`;
       const walk = leg.walkIn ? leg.walkIn.replace(/ 정류장까지 약 (\d+)m 걸어요$/, ' 정류장까지 $1m').replace(/^(.+?)에서 나와 .+ 정류장까지 (\d+m)$/, '$1에서 나와 $2 걸어요') : '';
-      const s1 = [];
-      if (leg.dir && sh(leg.dir) !== sh(leg.next)) s1.push({ k: '방면', v: sh(leg.dir).replace(/\s*방면$/, '') });
+      const s1 = [{ k: '타는 정류장', v: sh(leg.board || board) }];
       if (leg.next && leg.next !== leg.off) s1.push({ k: '탄 다음 정류장', v: sh(leg.next) });
       out.push({
         scene: 'bus', line: L, station: sh(leg.board || board), busNo: leg.busNo, strip: s1,
         head: [{ t: busName, c: L.text }, { t: ' 타는 곳' }],
-        sub: [{ t: `${sh(leg.board || board)} 정류장` }],
+        sub: leg.dir ? [{ t: dirText(sh(leg.dir)) }] : [],
         hint: walk ? [{ t: walk, c: '#333' }] : [],
       });
       const s2 = [];
       if (leg.next === leg.off) s2.push({ k: '바로 다음 정류장', v: sh(leg.off), off: true });
       else {
-        if (leg.prev && leg.prev !== leg.next) s2.push({ k: '내리기 전 정류장', v: sh(leg.prev) });
-        s2.push({ k: '내려요!', v: sh(leg.off), off: true });
+        if (leg.prev) s2.push({ k: '내리기 직전 정류장', v: sh(leg.prev) });
+        s2.push({ k: '내리는 정류장', v: sh(leg.off), off: true });
       }
       out.push({
         scene: 'bus', line: L, station: sh(leg.off), busNo: leg.busNo, strip: s2,
         head: [{ t: busName, c: L.text }, { t: ' 타고 가요' }],
-        sub: [{ t: leg.count > 1 ? `${leg.count}번째 정류장에서 내려요` : '바로 다음 정류장에서 내려요', c: '#c0392b' }],
+        sub: [{ t: leg.prev && leg.prev !== leg.next && leg.next !== leg.off ? `${sh(leg.prev)} 다음에 내려요` : '바로 다음 정류장에서 내려요', c: '#c0392b' }],
         hint: [],
       });
       return;
@@ -581,7 +582,7 @@ function pickStation(inputId, label) {
 function renderSummary(gt, bt) {
   const row = (key, label) => {
     const way = state[key];
-    return `<div class="sum-way"><b>${label}</b> (갈아타기 ${way.legs.length - 1}번)<ol>${way.legs.map((l, i) => {
+    return `<div class="sum-way"><b>${label}</b> (${xferWord(way.legs.length - 1)})<ol>${way.legs.map((l, i) => {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? `${l.busNo}번 버스` : L.name;
       return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(ride)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차</li>`;
