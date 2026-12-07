@@ -46,6 +46,7 @@ function buildBigCards(way, key) {
     if (L.colorName) lines.push({ t: L.colorName, c: L.text, max: 110, bg: L.color });
     if (leg.board && i > 0 && legs[i - 1] && LINE_BY_ID[legs[i - 1].line].bus) lines.push({ t: `${bare(leg.board)}역에서`, max: 100 });
     lines.push({ t: i === 0 ? '타요' : '갈아타요', max: 100 });
+    if (leg.auto && /^일반열차만/.test(leg.warn || '')) lines.push({ t: '급행 말고 일반열차', c: BIG_RED, max: 90 });
     if (leg.dir) lines.push({ t: bigDir(leg.dir), max: 100 });
     lines.push({ t: `${bare(leg.off)}에서`, max: 110 });
     lines.push({ t: '내려요', c: BIG_RED, max: 110 });
@@ -119,7 +120,7 @@ function bigSmsText(way, key) {
     const L = LINE_BY_ID[leg.line];
     const color = L.colorName ? `(${L.colorName})` : '';
     const d = leg.dir ? ` ${bigDir(leg.dir)}.` : '';
-    out.push(`${i + 1}. ${i === 0 ? bare(way.start) + '에서 ' : ''}${L.name}${color}${i === 0 ? ' 타요' : euro(L.colorName || L.name) + ' 갈아타요'}.${d} ${bare(leg.off)}에서 내려요.`);
+    out.push(`${i + 1}. ${i === 0 ? bare(way.start) + '에서 ' : ''}${L.name}${color}${i === 0 ? ' 타요' : euro(L.colorName || L.name) + ' 갈아타요'}.${d} ${bare(leg.off)}에서 내려요.${!L.bus && leg.auto && leg.warn ? ' ' + leg.warn : ''}`);
   });
   out.push(way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구로 나가요.` : '"나가는 곳" 따라 나가요.');
   return out.join('\n');
