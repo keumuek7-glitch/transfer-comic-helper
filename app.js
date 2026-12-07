@@ -103,6 +103,8 @@ document.addEventListener('input', e => {
     state[key][f] = t.value.trim();
     if (f === 'start') refreshBoardLabels(key);
     save();
+    // 결과 위 출구 칸: 다 친 뒤 잠깐 멈추면 컷을 다시 그린다
+    if (t.dataset.remake) { clearTimeout(window._rm); window._rm = setTimeout(make, 900); }
   }
 });
 function refreshBoardLabels(key) {
@@ -330,7 +332,8 @@ function panelText(p) {
   const out = [`[${p.way === 'go' ? '갈 때' : '올 때'} ${p.num}/${total}] ${flat(p.head)}`];
   if (p.scene === 'overview') out.push(p.stops.map(s => bare(s.name)).join(' → '));
   if (flat(p.sub)) out.push(flat(p.sub));
-  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}`).join(' → '));
+  // 만화에 작게 적힌 급행 정보(s)도 문자에 넣는다 (검수 12-07: 문자에서 급행/일반 정보가 빠짐)
+  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}${x.s ? `(${x.s})` : ''}`).join(' → '));
   if (flat(p.hint)) out.push(flat(p.hint));
   return out.join('\n');
 }
@@ -393,6 +396,8 @@ async function make() {
 
   try { await Promise.all(['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "Noto Sans KR"`, '가나다환승'))); } catch (e) { }
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
+  if ($('#cut-total')) $('#cut-total').textContent = panelsMade.length;
+  document.querySelectorAll('[data-remake]').forEach(inp => { if (inp !== document.activeElement) { const [k, f] = inp.dataset.top.split('.'); inp.value = state[k][f] || ''; } });
   const box = $('#panels'); box.innerHTML = '';
   const sections = [];
   for (const key of ['go', 'back']) {
@@ -589,7 +594,8 @@ function renderSummary(gt, bt) {
     return `<div class="sum-way"><b>${label}</b> (${xferWord(way.legs.length - 1)})<ol>${way.legs.map((l, i) => {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? `${l.busNo}번 버스` : L.name;
-      return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(ride)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차</li>`;
+      const w = !L.bus && l.warn ? `<br><b class="sum-warn">${esc(l.warn)}</b>` : '';
+      return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(ride)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차${w}</li>`;
     }).join('')}</ol>${way.walkEnd ? `<p class="small">내려서 ${esc(way.walkEnd)}</p>` : ''}</div>`;
   };
   $('#summary').innerHTML = row('go', '갈 때') + row('back', '올 때');
@@ -637,9 +643,11 @@ function setupSuggest(id) {
     // 버스 정류장 후보는 역 다음에 (두 글자 이상 쳤을 때)
     const BL = window.BUS && BUS.data && t.length >= 2 ? BUS.labels() : [];
     const bs = [...BL.filter(l => l.startsWith(t)), ...BL.filter(l => !l.startsWith(t) && l.includes(t))].slice(0, Math.max(2, 8 - st.length)).map(l => ({ l, bus: true }));
-    const list = [...st, ...bs].slice(0, 8);
+    const all = [...st, ...bs].slice(0, 8);
+    // 휴대폰에서 후보가 길면 아래 버튼을 밀어내므로 5개만 보이고 나머지는 '더 보기'로 (검수 12-07)
+    const list = box.dataset.more === t ? all : all.slice(0, 5);
     if (!list.length || (list.length === 1 && list[0].l === input.value.trim())) { box.hidden = true; box.innerHTML = ''; return; }
-    box.innerHTML = list.map(({ l, bus }) => `<button type="button" class="sg${bus ? ' sg-bus' : ''}" data-v="${esc(l)}">${bus ? '<span class="sg-tag">버스 정류장</span> ' : ''}${esc(l)}</button>`).join('');
+    box.innerHTML = list.map(({ l, bus }) => `<button type="button" class="sg${bus ? ' sg-bus' : ''}" data-v="${esc(l)}">${bus ? '<span class="sg-tag">버스 정류장</span> ' : ''}${esc(l)}</button>`).join('') + (all.length > list.length ? `<button type="button" class="sg sg-more" data-more="1">후보 ${all.length - list.length}개 더 보기</button>` : '');
     box.hidden = false;
   };
   input.addEventListener('input', render);
@@ -648,6 +656,7 @@ function setupSuggest(id) {
   box.addEventListener('pointerdown', e => e.preventDefault());
   box.addEventListener('click', e => {
     const b = e.target.closest('.sg'); if (!b) return;
+    if (b.dataset.more) { box.dataset.more = input.value.trim().replace(/역$/, ''); render(); return; }
     input.value = b.dataset.v; box.hidden = true; box.innerHTML = ''; input.blur();
   });
 }

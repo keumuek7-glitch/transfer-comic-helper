@@ -153,7 +153,12 @@
           });
         }
       }
-      if (ex && !exOk) hints.push('일반열차를 타세요 (급행은 안 서요)');
+      if (ex && !exOk) {
+        // 급행이 서지 않는 역에서 타거나 내리면 급행을 타면 지나쳐 버린다 → 만화·문자·요약 모두 빨간 경고
+        const skip = [board, off].filter(x => !ex.includes(name(x, L))).map(x => name(x, L) + '역');
+        hints.push('일반열차를 타세요 (급행은 안 서요)');
+        warns.unshift(`일반열차만 타세요. 급행은 ${skip.join('·')}에 서지 않아요.`);
+      }
       const prev = n >= 2 ? name(st[st.length - 2], L) : '';
       let prevEx = '', nextEx = '';
       if (exOk) { const ne = name(st.slice(1).find(x => ex.includes(name(x, L))), L); if (ne !== name(next, L)) nextEx = ne; }
