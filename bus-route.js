@@ -296,8 +296,9 @@
         const name = g => D.stops[r.seq[g]].name;
         const n = l.to - l.from;
         // 방면: 다음 정류장 + 가는 쪽 끝(회차 전이면 회차 정류장, 지나면 종점). 서울 회차 정류장은 추정값
-        const endIdx = r.turn > l.from ? r.turn : r.seq.length - 1;
-        const turnName = endIdx > l.to ? name(endIdx) : '';
+        const endIdx = r.turn > l.to ? r.turn : r.seq.length - 1; // 회차 지점을 지나 내리면 종점 쪽
+        // 서울은 회차 지점이 추정값이라 끝 정류장을 말하지 않고 다음 정류장만 쓴다(틀린 방면 안내 방지)
+        const turnName = !r.turnGuess && endIdx > l.to ? name(endIdx) : '';
         out.push({
           mode: 'bus', region: r.reg === 's' ? '서울' : '인천', busNo: r.name,
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars,
@@ -354,7 +355,7 @@
       if (l.mode === 'subway') {
         const leg = { ...l, board: l.board || '' };
         delete leg.mode;
-        if (walkBefore) leg.walkIn = `${walkBefore.stop} 정류장에서 내려 ${stName(walkBefore.station)}까지 약 ${walkBefore.meters}m 걸어요`;
+        if (walkBefore && walkBefore.meters >= 30) leg.walkIn = `내려서 ${stName(walkBefore.station)}까지 약 ${walkBefore.meters}m 걸어요`;
         // 지하철을 탄 역(걷기 다음이면 그 역)
         leg.board = walkBefore ? walkBefore.station.replace(/역$/, '') : (legs.length ? legs[legs.length - 1].off : start);
         legs.push(leg); walkBefore = null; continue;
