@@ -24,8 +24,21 @@ function buildBigCards(way, key) {
   });
   legs.forEach((leg, i) => {
     const L = LINE_BY_ID[leg.line];
+    if (L.bus) {
+      // 버스: 번호 · 타는 정류장 · 방면 · 내리는 정류장
+      const bl = [{ t: `${leg.busNo || ''}번 버스`, c: L.text, max: 170 }];
+      if (L.colorName) bl.push({ t: L.colorName, c: L.text, max: 110, bg: L.color });
+      if (leg.board) bl.push({ t: `${leg.board}에서`, max: 100 });
+      bl.push({ t: i === 0 ? '타요' : '갈아타요', max: 100 });
+      if (leg.dir) bl.push({ t: bigDir(leg.dir), max: 90 });
+      bl.push({ t: `${leg.off}에서`, max: 100 });
+      bl.push({ t: leg.count ? `${leg.count}번째 내려요` : '내려요', c: BIG_RED, max: 110 });
+      cards.push({ lines: bl, bar: L.color });
+      return;
+    }
     const lines = [{ t: L.name, c: L.text, max: 170 }];
     if (L.colorName) lines.push({ t: L.colorName, c: L.text, max: 110, bg: L.color });
+    if (leg.board && i > 0 && legs[i - 1] && LINE_BY_ID[legs[i - 1].line].bus) lines.push({ t: `${bare(leg.board)}역에서`, max: 100 });
     lines.push({ t: i === 0 ? '타요' : '갈아타요', max: 100 });
     if (leg.dir) lines.push({ t: bigDir(leg.dir), max: 100 });
     lines.push({ t: `${bare(leg.off)}에서`, max: 110 });
@@ -35,8 +48,9 @@ function buildBigCards(way, key) {
   const exit = way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구` : '';
   cards.push({
     lines: [
-      { t: withYeok(bare(last.off)), max: 150 },
+      { t: LINE_BY_ID[last.line].bus ? last.off : withYeok(bare(last.off)), max: 150 },
       { t: '도착!', c: BIG_RED, max: 150 },
+      ...(way.walkEnd ? [{ t: way.walkEnd, c: BIG_RED, max: 80 }] : []),
       ...(exit ? [{ t: exit, c: BIG_RED, max: 130 }, { t: '로 나가요', max: 110 }]
         : [{ t: '나가는 곳', max: 120 }, { t: '따라 나가요', max: 110 }]),
     ],
