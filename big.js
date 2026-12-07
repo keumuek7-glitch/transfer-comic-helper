@@ -125,7 +125,11 @@ function bigSmsText(way, key) {
     const L = LINE_BY_ID[leg.line];
     const color = L.colorName ? `(${L.colorName})` : '';
     const d = leg.dir ? ` ${bigDir(leg.dir)}.` : '';
-    out.push(`${i + 1}. ${i === 0 ? bare(way.start) + '에서 ' : ''}${L.name}${color}${i === 0 ? ' 타요' : euro(L.colorName || L.name) + ' 갈아타요'}.${d} ${bare(leg.off)}에서 내려요.${m ? ` (약 ${m}분)` : ''}${!L.bus && leg.auto && leg.warn ? ' ' + leg.warn : ''}`);
+    // 버스는 '간선버스'만으로는 어느 버스인지 몰라서 번호를 쓰고, 타는 정류장도 적는다(사용자 요청 12-08)
+    const ride = L.bus ? `${leg.busNo ? leg.busNo + '번 ' : ''}버스${color}` : `${L.name}${color}`;
+    const at = L.bus && leg.board ? `${leg.board} 정류장에서 ` : i === 0 ? bare(way.start) + '에서 ' : '';
+    const offName = L.bus ? leg.off : bare(leg.off);
+    out.push(`${i + 1}. ${at}${ride}${i === 0 ? ' 타요' : euro(L.colorName || (L.bus ? '버스' : L.name)) + ' 갈아타요'}.${d} ${offName}에서 내려요.${m ? ` (약 ${m}분)` : ''}${!L.bus && leg.auto && leg.warn ? ' ' + leg.warn : ''}`);
   });
   out.push(way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구로 나가요.` : '"나가는 곳" 따라 나가요.');
   return out.join('\n');
