@@ -304,7 +304,7 @@
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars,
           next: name(l.from + 1), prev: n >= 2 ? name(l.to - 1) : '', off: name(l.to), count: n,
           dir: turnName && turnName !== name(l.from + 1) ? `${name(l.from + 1)}·${turnName}` : name(l.from + 1),
-          hint: `${n}번째 정류장에서 하차`,
+          hint: '',
         });
       } else out.push(l);
     }

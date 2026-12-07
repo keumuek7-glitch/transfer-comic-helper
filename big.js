@@ -19,21 +19,24 @@ function buildBigCards(way, key) {
       { t: bare(way.start), max: 150 },
       { t: '▼', c: '#888', max: 70 },
       { t: bare(last.off), max: 150 },
-      { t: legs.length > 1 ? `갈아타기 ${legs.length - 1}번` : '한 번에 가요', c: BIG_RED, max: 90 },
+      { t: legs.length > 1 ? xferWord(legs.length - 1) : '한 번에 가요', c: BIG_RED, max: 90 },
     ],
   });
   legs.forEach((leg, i) => {
     const L = LINE_BY_ID[leg.line];
     if (L.bus) {
-      // 버스: 번호 · 타는 정류장 · 방면 · 내리는 정류장
-      const bl = [{ t: `${leg.busNo || ''}번 버스`, c: L.text, max: 170 }];
-      if (L.colorName) bl.push({ t: L.colorName, c: L.text, max: 110, bg: L.color });
-      if (leg.board) bl.push({ t: `${leg.board}에서`, max: 100 });
-      bl.push({ t: i === 0 ? '타요' : '갈아타요', max: 100 });
-      if (leg.dir) bl.push({ t: bigDir(leg.dir), max: 90 });
-      bl.push({ t: `${leg.off}에서`, max: 100 });
-      bl.push({ t: leg.count ? `${leg.count}번째 내려요` : '내려요', c: BIG_RED, max: 110 });
-      cards.push({ lines: bl, bar: L.color });
+      // 버스는 두 장: ① 타는 정류장 → 탄 다음 정류장 ② 내리기 직전 정류장 → 내리는 정류장 (숫자 '몇 번째'는 버스 번호처럼 읽혀 뺌)
+      const sh = window.BUS ? BUS.shortStop : (x => x);
+      const name = `${leg.busNo || ''}번 버스`;
+      const a = [{ t: name, c: L.text, max: 170 }];
+      if (L.colorName) a.push({ t: L.colorName, c: L.text, max: 110, bg: L.color });
+      a.push({ t: `${sh(leg.board || '')}에서`, max: 100 }, { t: i === 0 ? '타요' : '갈아타요', max: 100 });
+      if (leg.next && leg.next !== leg.off) a.push({ t: '다음 정류장', c: '#888', max: 70 }, { t: sh(leg.next), max: 90 });
+      cards.push({ lines: a, bar: L.color });
+      const b = [{ t: name, c: L.text, max: 150 }];
+      if (leg.prev && leg.next !== leg.off) b.push({ t: '내리기 직전 정류장', c: '#888', max: 70 }, { t: sh(leg.prev), max: 100 }, { t: '▼', c: '#888', max: 60 });
+      b.push({ t: `${sh(leg.off)}에서`, max: 110 }, { t: '내려요', c: BIG_RED, max: 120 });
+      cards.push({ lines: b, bar: L.color });
       return;
     }
     const lines = [{ t: L.name, c: L.text, max: 170 }];
