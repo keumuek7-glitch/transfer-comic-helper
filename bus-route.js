@@ -60,11 +60,13 @@
       stopRoutes.get(g).push([ri, p]);
     }));
     const k2id = stationKeyToId();
+    const centers = []; // [역 표시이름, lat, lon]
     const stationStops = new Map(); // 역 id -> [[gid, m]]
     const stopStations = new Map(); // gid -> [[역 id, m]]
     for (const [k, v] of Object.entries(ss.stations)) {
       const id = k2id[k];
       if (!id || !R.ST[id]) continue;
+      centers.push([R.ST[id].name, v[0], v[1]]);
       const list = v[2].map(([reg, i, m]) => [base[reg === 's' ? 's' : 'i'] + i, m]);
       stationStops.set(id, list);
       list.forEach(([g, m]) => {
@@ -74,7 +76,9 @@
     }
     const byName = new Map(); // 정류장 이름 -> [gid]
     stops.forEach((s, g) => { if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(g); });
-    return { stops, routes, stopRoutes, stationStops, stopStations, byName };
+    const out = { stops, routes, stopRoutes, stationStops, stopStations, byName, centers };
+    out.labels = makeStopLabels(out);
+    return out;
   }
 
   // 정류장 이름 → 같은 이름이면서 서로 가까운(500m 이내) 묶음들
@@ -93,16 +97,42 @@
     return groups;
   }
 
+  // 정류장 목록 이름: 같은 이름이 여러 곳이면 가장 가까운 역을 붙인다 (예: 경남아너스빌 (부평구청역 근처))
+  function nearestStation(st, centers) {
+    let best = null, bd = Infinity;
+    for (const [n, la, lo] of centers) { const x = Math.hypot((la - st.lat) * 1.11, (lo - st.lon) * 0.88); if (x < bd) { bd = x; best = n; } }
+    return best;
+  }
+  function makeStopLabels(d) {
+    const labels = new Map(); // 목록 이름 -> [gid]
+    const groupsOf = name => {
+      const gs = d.byName.get(name), groups = [];
+      gs.forEach(g => { const s = d.stops[g]; const grp = s.lat ? groups.find(gr => gr.some(h => d.stops[h].lat && dist(d.stops[h], s) <= 500)) : null; grp ? grp.push(g) : groups.push([g]); });
+      return groups;
+    };
+    for (const name of d.byName.keys()) {
+      const groups = groupsOf(name);
+      if (groups.length === 1) { labels.set(name, groups[0]); continue; }
+      const used = new Map();
+      groups.forEach(gr => {
+        const s = d.stops[gr[0]];
+        const near = s.lat ? nearestStation(s, d.centers) : '';
+        let lb = near ? `${name} (${/역$/.test(near) ? near : near + '역'} 근처)` : `${name} (${s.reg === 's' ? '서울' : '인천'})`;
+        if (used.has(lb)) { used.set(lb, used.get(lb) + 1); lb = lb.replace(/\)$/, ` ${used.get(lb)})`); } else used.set(lb, 1);
+        labels.set(lb, gr);
+      });
+    }
+    return labels;
+  }
+
   // 출발·도착 찾기: 지하철역 이름이 먼저, 없으면 정류장 이름
   function lookup(text) {
     const st = R.lookup(text);
     if (st && !st.ambiguous) return { type: 'station', id: st.id, label: st.label || st.name };
     if (st && st.ambiguous) return { type: 'ambiguous', options: st.ambiguous.map(s => s.label) };
-    const mm = /^(.*)\s\((\d+)\)$/.exec((text || '').trim());
-    if (mm) { const gs = stopGroups(mm[1]); const g = gs[+mm[2] - 1]; if (g) return { type: 'stop', gids: g, label: text.trim() }; }
-    const groups = stopGroups(text);
-    if (groups.length === 1) return { type: 'stop', gids: groups[0], label: text.trim() };
-    if (groups.length > 1) return { type: 'ambiguous', options: groups.map((g, i) => `${text.trim()} (${i + 1})`), groups };
+    const t = (text || '').trim();
+    if (D && D.labels.has(t)) return { type: 'stop', gids: D.labels.get(t), label: t };
+    if (D && D.byName.has(t)) return { type: 'ambiguous', options: [...D.labels.keys()].filter(l => l.startsWith(t + ' (')) };
     return null;
   }
 
@@ -125,6 +155,20 @@
     }
     return top;
   };
+
+  // 출발·도착 정류장 근처(기본 200m)의 다른 정류장: 길 건너편처럼 이름이 다른 정류장도 걸어서 쓸 수 있게
+  function nearStops(gids, r = 200) {
+    const out = new Map(), own = new Set(gids);
+    const base = gids.map(g => D.stops[g]).filter(s => s.lat);
+    if (!base.length) return out;
+    D.stops.forEach((s, g) => {
+      if (own.has(g) || !s.lat) return;
+      let m = Infinity; for (const b of base) m = Math.min(m, dist(b, s));
+      if (m <= r) out.set(g, m);
+    });
+    return out;
+  }
+  const plain = label => String(label || '').replace(/\s\(.*\)$/, '');
 
   // 상태 이름
   //  T|역id|노선|직전역  지하철 타고 있음
@@ -151,9 +195,12 @@
         for (const [id, m] of D.stopStations.get(g) || [])
           for (const line of R.ST[id].lines) relax(walkCost(m), `T|${id}|${line}|`, `W|${g}`, { walk: m, station: id, fromStop: g });
       }
+      for (const [g, m] of nearStops(from.gids)) relax(walkCost(m), `W|${g}`, null, { walkStop: m, fromName: plain(from.label) });
     }
     const toStation = to.type === 'station' ? to.id : null;
     const toStops = to.type === 'stop' ? new Set(to.gids) : null;
+    const toNear = to.type === 'stop' ? nearStops(to.gids) : new Map();
+    const endNear = (d, g, s) => { const m = toNear.get(g); if (m != null) relax(d + walkCost(m), 'END', s, { walkStop: m, toName: plain(to.label) }); };
     const fromStation = from.type === 'station' ? from.id : null;
 
     let reached = false;
@@ -177,6 +224,7 @@
       } else if (p[0] === 'W' || p[0] === 'P') {
         const g = +p[1];
         if (toStops && toStops.has(g)) relax(d, 'END', s);
+        if (p[0] === 'P') endNear(d, g, s);
         const c = p[0] === 'W' ? 0 : XFER;
         for (const [ri, pos] of D.stopRoutes.get(g) || []) if (pos + 1 < D.routes[ri].seq.length) relax(d + c, `B|${ri}|${pos}`, s);
       } else if (p[0] === 'B') {
@@ -184,6 +232,7 @@
         const g = r.seq[pos];
         if (prev.get(s) && prev.get(s).startsWith('B|')) { // 한 정거장 이상 탄 뒤에만 내린다
           if (toStops && toStops.has(g)) relax(d, 'END', s);
+          endNear(d, g, s);
           relax(d, `P|${g}`, s);
           for (const [id, m] of D.stopStations.get(g) || []) {
             if (id === toStation) relax(d + walkCost(m), 'END', s, { walk: m, station: id });
@@ -207,6 +256,13 @@
     for (let i = 0; i < path.length; i++) {
       const { s, how } = path[i];
       const p = s.split('|');
+      if (how && how.walkStop != null) {
+        // 걷기 표시: 정류장 ↔ 정류장 (출발·도착 정류장 근처)
+        close();
+        const prevB = path[i - 1] && path[i - 1].s.startsWith('B|') ? path[i - 1].s.split('|') : null;
+        legs.push({ mode: 'walk', station: null, stop: p[0] === 'W' ? D.stops[+p[1]].name : prevB ? D.stops[D.routes[+prevB[1]].seq[+prevB[2]]].name : '',
+          meters: Math.round(how.walkStop), toBus: p[0] === 'W', fromName: how.fromName, toName: how.toName });
+      }
       if (how && how.walk != null) {
         // 걷기 표시: 역 ↔ 정류장
         close();
@@ -261,5 +317,61 @@
     return out;
   }
 
-  window.BUS = { load, lookup, find, get data() { return D; } };
+  // 버스 종류(색). 서울은 번호 규칙(간선 3자리 파랑, 지선 4자리 초록, 9xxx 광역 빨강, 2자리 순환 노랑, 동네 이름+숫자 마을),
+  // M버스는 광역. 인천은 원본에 종류가 없어 색 이름을 말하지 않는 '일반버스'로 둔다.
+  function busType(reg, no) {
+    if (/^M\d/.test(no)) return 'BUS_R';
+    if (reg !== 's') return 'BUS_E';
+    if (/^[가-힣]+\d+/.test(no)) return 'BUS_V';
+    if (/^9\d{3}/.test(no)) return 'BUS_R';
+    if (/^\d{4}/.test(no)) return 'BUS_G';
+    if (/^\d{3}/.test(no)) return 'BUS_B';
+    if (/^0?\d{1,2}$/.test(no)) return 'BUS_Y';
+    return 'BUS_E';
+  }
+  const stName = n => (/역$/.test(n) ? n : n + '역');
+  // 긴 정류장 이름 줄이기(그림용): '.'으로 이어진 이름은 '역'이 든 부분, 없으면 첫 부분 (예: 한국무역센터.삼성역 → 삼성역)
+  function shortStop(n) {
+    const parts = String(n || '').split('.').filter(Boolean);
+    if (parts.length < 2) return n || '';
+    return parts.find(x => /역(\d+번\s*출구|입구)?$/.test(x)) || parts[0];
+  }
+  // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
+  function toApp(res, startLabel) {
+    const legs = [], L = res.legs;
+    let start = plain(startLabel), walkBefore = null, walkEnd = '';
+    for (let i = 0; i < L.length; i++) {
+      const l = L[i];
+      if (l.mode === 'walk' && !l.station) {
+        if (l.toBus) walkBefore = l; else if (l.meters >= 30) walkEnd = `${l.toName} 정류장까지 약 ${l.meters}m 걸어요`;
+        continue;
+      }
+      if (l.mode === 'walk') {
+        if (i === 0 && !l.toBus) { start = stName(l.station).replace(/역$/, ''); walkBefore = null; continue; } // 출발 정류장 옆 역으로 걸어감
+        if (i === L.length - 1) { if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
+        walkBefore = l; continue;
+      }
+      if (l.mode === 'subway') {
+        const leg = { ...l, board: l.board || '' };
+        delete leg.mode;
+        if (walkBefore) leg.walkIn = `${walkBefore.stop} 정류장에서 내려 ${stName(walkBefore.station)}까지 약 ${walkBefore.meters}m 걸어요`;
+        // 지하철을 탄 역(걷기 다음이면 그 역)
+        leg.board = walkBefore ? walkBefore.station.replace(/역$/, '') : (legs.length ? legs[legs.length - 1].off : start);
+        legs.push(leg); walkBefore = null; continue;
+      }
+      // 버스
+      const leg = {
+        line: busType(l.region === '서울' ? 's' : 'i', l.busNo), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), next: l.next, prev: l.prev,
+        off: l.off, board: l.board, count: l.count, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
+        hint: l.hint, warn: '',
+      };
+      if (walkBefore) leg.walkIn = walkBefore.station
+        ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
+        : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
+      legs.push(leg); walkBefore = null;
+    }
+    return { start, legs, walkEnd };
+  }
+
+  window.BUS = { load, lookup, find, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
 })();

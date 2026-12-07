@@ -51,7 +51,7 @@ function stopsOf(way, i) {
   if (L.bus || !leg.off) return null;
   return ROUTER.lineStops(leg.line, boardOf(way, i), leg.off);
 }
-function boardOf(way, i) { return i === 0 ? way.start : way.legs[i - 1].off; }
+function boardOf(way, i) { return way.legs[i].board || (i === 0 ? way.start : way.legs[i - 1].off); }
 
 function renderWay(key) {
   const way = state[key];
@@ -198,20 +198,33 @@ function buildPanels(way, key) {
   legs.forEach((leg, i) => {
     const L = LINE_BY_ID[leg.line];
     const prevL = i > 0 ? LINE_BY_ID[legs[i - 1].line] : null;
-    const board = i === 0 ? way.start : legs[i - 1].off;
+    const board = leg.board || (i === 0 ? way.start : legs[i - 1].off);
     const isLast = i === legs.length - 1;
     // 어르신용: 큰 제목 한 줄(무엇을 탈지) + 방면 한 줄 + 꼭 필요한 경고만
     const ride = L.bus ? (leg.busNo ? leg.busNo + '번 버스' : '버스') : L.name;
-    const head = [{ t: ride + (L.colorName && !L.bus ? `(${L.colorName})` : ''), c: L.text }, { t: i === 0 ? ' 타기' : ' 갈아타기' }];
+    const busColor = L.bus && L.colorName ? `(${L.colorName})` : '';
+    const head = [{ t: ride + (L.colorName && !L.bus ? `(${L.colorName})` : busColor), c: L.text }, { t: i === 0 ? ' 타기' : ' 갈아타기' }];
     const sub = leg.dir ? [{ t: dirText(leg.dir) }] : [];
     const warnText = leg.auto ? (leg.warn || '') : (leg.hint || '');
     const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
+    // 역 ↔ 정류장 걷기 안내 (버스판)
+    if (leg.walkIn) hint.unshift({ t: leg.walkIn + (warnText ? ' · ' : ''), c: '#333' });
     const strip = [];
     const auto = L.bus ? null : ROUTER.lineStops(leg.line, board, leg.off);
     if (auto) Object.assign(leg, { next: auto.next, nextEx: auto.nextEx, prev: auto.prev, prevEx: auto.prevEx });
-    else { leg.next = ''; leg.nextEx = ''; leg.prev = ''; leg.prevEx = ''; }
+    else if (!(L.bus && leg.auto)) { leg.next = ''; leg.nextEx = ''; leg.prev = ''; leg.prevEx = ''; }
+    if (L.bus && leg.auto && leg.next) {
+      // 버스: 탄 다음 정류장 → 내리기 전 정류장 → 내려요 (정류장 이름은 bare로 '역'을 떼지 않는다)
+      if (leg.next === leg.off) strip.push({ k: '바로 다음 정류장에서 내려요!', v: leg.off, off: true });
+      else {
+        const sh = window.BUS ? BUS.shortStop : (x => x);
+        strip.push({ k: '탄 다음 정류장', v: sh(leg.next) });
+        if (leg.prev && leg.prev !== leg.next) strip.push({ k: `내리기 전 정류장`, v: sh(leg.prev) });
+        strip.push({ k: `${leg.count}번째에서 내려요!`, v: leg.off, off: true });
+      }
+    }
     if (!leg.next && leg.off) strip.push({ k: '내려요!', v: bare(leg.off), off: true });
-    if (leg.next) {
+    if (leg.next && !(L.bus && leg.auto)) {
       if (!leg.off || leg.next === leg.off) strip.push({ k: '바로 다음 역에서 내려요!', v: bare(leg.next), off: true });
       else {
         if (leg.prev && leg.prev !== leg.next) strip.push({ k: '탄 다음 역', v: bare(leg.next), s: !leg.nextEx ? '' : bare(leg.nextEx) === bare(leg.off) ? '급행은 바로 내려요' : `급행은 ${bare(leg.nextEx)}` }, { k: '내리기 전 역', v: bare(leg.prev), s: leg.prevEx ? `급행은 ${bare(leg.prevEx)}` : '' });
@@ -237,12 +250,13 @@ function buildPanels(way, key) {
   const home = key === 'back';
   const place = way.place;
   out.push({
-    scene: 'exit', line: lastL, station: bare(destName), home,
+    // 버스로 도착하면 지하철 출구 그림 대신 정류장 그림
+    scene: lastL.bus ? 'bus' : 'exit', busNo: last.busNo, line: lastL, station: lastL.bus ? destName : bare(destName), home,
     exitLabel: way.exit ? `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구` : '나가는 곳',
     head: [{ t: `${withYeok(destName, lastL)} 도착!` }],
     sub: way.exit ? [{ t: `${way.exit.replace(/번\s*출구$|번$/, '')}번 출구`, c: '#c0392b' }, { t: '로 나가요' }]
       : [{ t: lastL.bus ? '천천히 내리세요' : '"나가는 곳" 따라 나가요' }],
-    hint: way.note ? [{ t: way.note, c: '#333' }] : [],
+    hint: [...(way.walkEnd ? [{ t: way.walkEnd + (way.note ? ' · ' : ''), c: '#c0392b' }] : []), ...(way.note ? [{ t: way.note, c: '#333' }] : [])],
   });
   out.forEach((p, k) => { p.num = k + 1; p.way = key; });
   return out;
@@ -517,6 +531,12 @@ function toast(msg) {
 
 function pickStation(inputId, label) {
   const v = $(inputId).value;
+  if (window.BUS && BUS.data) {
+    const r = BUS.lookup(v);
+    if (!r) { toast(`${label} "${v}"을(를) 찾지 못했어요. 목록에서 골라 주세요.`); $(inputId).focus(); return null; }
+    if (r.type === 'ambiguous') { toast(`"${v}" 이름이 여러 곳이에요. 목록에서 "○○역 근처"나 노선이 붙은 이름을 골라 주세요.`); $(inputId).focus(); return null; }
+    return r;
+  }
   const r = ROUTER.lookup(v);
   if (!r) { toast(`${label} "${v}"을(를) 찾지 못했어요. 목록에서 골라 주세요.`); $(inputId).focus(); return null; }
   if (r.ambiguous) { toast(`"${v}" 이름의 역이 여러 곳이에요. 목록에서 노선이 붙은 이름을 골라 주세요.`); $(inputId).focus(); return null; }
@@ -527,12 +547,16 @@ function renderSummary(gt, bt) {
     const way = state[key];
     return `<div class="sum-way"><b>${label}</b> (갈아타기 ${way.legs.length - 1}번)<ol>${way.legs.map((l, i) => {
       const L = LINE_BY_ID[l.line];
-      return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(L.name)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차</li>`;
-    }).join('')}</ol></div>`;
+      const ride = L.bus ? `${l.busNo}번 버스` : L.name;
+      return `<li><span class="dot" style="background:${L.color}"></span>${esc(boardOf(way, i))} → <b>${esc(ride)}</b> ${esc(dirText(l.dir))} → <b>${esc(l.off)}</b> 하차</li>`;
+    }).join('')}</ol>${way.walkEnd ? `<p class="small">내려서 ${esc(way.walkEnd)}</p>` : ''}</div>`;
   };
   $('#summary').innerHTML = row('go', '갈 때') + row('back', '올 때');
 }
-function findRoute() {
+async function findRoute() {
+  // 버스판: 버스 자료를 불러올 수 있으면 지하철+버스로, 못 불러오면 지하철만
+  if (window.BUS && !BUS.data) { try { toast('버스 자료를 불러오는 중이에요…'); await BUS.load(); } catch (e) { console.warn(e); } }
+  if (window.BUS && BUS.data) return findRouteBus();
   const a = pickStation('#f-from', '출발역'); if (!a) return;
   const b = pickStation('#f-to', '도착역'); if (!b) return;
   if (a.id === b.id) { toast('출발역과 도착역이 같아요.'); return; }
@@ -546,6 +570,20 @@ function findRoute() {
   renderSummary(go.length - 1, back.length - 1);
   make();
 }
+function findRouteBus() {
+  const a = pickStation('#f-from', '출발'); if (!a) return;
+  const b = pickStation('#f-to', '도착'); if (!b) return;
+  if ((a.id && a.id === b.id) || (a.label === b.label)) { toast('출발과 도착이 같아요.'); return; }
+  const go = BUS.find(a, b), back = BUS.find(b, a);
+  if (!go || !back) { toast('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.'); return; }
+  const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
+  state.from = $('#f-from').value; state.to = $('#f-to').value;
+  renderForm(); save();
+  renderSummary();
+  make();
+}
 // 역 이름 후보: 브라우저 기본 목록(datalist)은 카카오톡 안 브라우저 등에서 화면에 겹쳐 그려져서 직접 만든다
 function setupSuggest(id) {
   const input = $('#' + id), box = document.querySelector(`.suggest[data-for="${id}"]`);
@@ -554,13 +592,17 @@ function setupSuggest(id) {
     if (!t) { box.hidden = true; box.innerHTML = ''; return; }
     const starts = ROUTER.LABELS.filter(l => l.startsWith(t));
     const inc = ROUTER.LABELS.filter(l => !l.startsWith(t) && l.includes(t));
-    const list = [...starts, ...inc].slice(0, 6);
-    if (!list.length || (list.length === 1 && list[0] === input.value.trim())) { box.hidden = true; box.innerHTML = ''; return; }
-    box.innerHTML = list.map(l => `<button type="button" class="sg" data-v="${esc(l)}">${esc(l)}</button>`).join('');
+    const st = [...starts, ...inc].slice(0, 6).map(l => ({ l, bus: false }));
+    // 버스 정류장 후보는 역 다음에 (두 글자 이상 쳤을 때)
+    const BL = window.BUS && BUS.data && t.length >= 2 ? BUS.labels() : [];
+    const bs = [...BL.filter(l => l.startsWith(t)), ...BL.filter(l => !l.startsWith(t) && l.includes(t))].slice(0, Math.max(2, 8 - st.length)).map(l => ({ l, bus: true }));
+    const list = [...st, ...bs].slice(0, 8);
+    if (!list.length || (list.length === 1 && list[0].l === input.value.trim())) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = list.map(({ l, bus }) => `<button type="button" class="sg${bus ? ' sg-bus' : ''}" data-v="${esc(l)}">${bus ? '<span class="sg-tag">버스 정류장</span> ' : ''}${esc(l)}</button>`).join('');
     box.hidden = false;
   };
   input.addEventListener('input', render);
-  input.addEventListener('focus', render);
+  input.addEventListener('focus', () => { render(); if (window.BUS && !BUS.data) BUS.load().then(render).catch(() => {}); });
   input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 250));
   box.addEventListener('pointerdown', e => e.preventDefault());
   box.addEventListener('click', e => {
