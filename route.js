@@ -176,7 +176,7 @@
         }
         dir = hub ? `${dir}·${hub}·${endName}` : `${dir}·${endName}`;
       }
-      return { line: L, busNo: '', dir, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
+      return { line: L, busNo: '', dir, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), count: n, hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
 

@@ -312,6 +312,18 @@
         let nx = l.from + 1; while (nx < l.to && !stopAt(nx)) nx++;
         let pv = l.to - 1; while (pv > l.from && !stopAt(pv)) pv--;
         let n = 0; for (let k = l.from + 1; k <= l.to; k++) if (stopAt(k)) n++;
+        // 소요 시간 어림용(분): 정류장 사이마다 1분 + 거리(2km까지 시속 25km, 그 너머는 시속 50km로 본다).
+        // 정류장 간격이 먼 직행·광역버스가 정거장 수만으로는 너무 짧게 나오지 않게. 좌표가 없으면 그 사이는 2분
+        let mins = 0, gap = 0, pp = null, noXY = false;
+        for (let k = l.from; k <= l.to; k++) {
+          const q = D.stops[r.seq[k]];
+          if (q.lat && pp) gap += dist(pp, q) / 1000; else if (k > l.from) noXY = true;
+          if (q.lat) pp = q;
+          if (k > l.from && stopAt(k)) {
+            mins += noXY || !gap ? 2 : 1 + Math.min(gap, 2) * 60 / 25 + Math.max(0, gap - 2) * 60 / 50;
+            gap = 0; noXY = false;
+          }
+        }
         // 방면: 다음 정류장 + 가는 쪽 끝(회차 전이면 회차 정류장, 지나면 종점). 서울 회차 정류장은 추정값
         const endIdx = r.turn > l.to ? r.turn : r.seq.length - 1; // 회차 지점을 지나 내리면 종점 쪽
         // 서울은 회차 지점이 추정값이라 끝 정류장을 말하지 않고 다음 정류장만 쓴다(틀린 방면 안내 방지)
@@ -319,7 +331,7 @@
         out.push({
           mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars,
-          next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n,
+          next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n, mins: Math.round(mins),
           dir: turnName && turnName !== name(nx) ? `${name(nx)}·${turnName}` : name(nx),
           hint: '',
         });
@@ -359,21 +371,22 @@
   // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
   function toApp(res, startLabel) {
     const legs = [], L = res.legs;
-    let start = plain(startLabel), walkBefore = null, walkEnd = '';
+    let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0;
     for (let i = 0; i < L.length; i++) {
       const l = L[i];
       if (l.mode === 'walk' && !l.station) {
-        if (l.toBus) walkBefore = l; else if (l.meters >= 30) walkEnd = `${l.toName} 정류장까지 약 ${l.meters}m 걸어요`;
+        if (l.toBus) walkBefore = l; else { walkEndM = l.meters; if (l.meters >= 30) walkEnd = `${l.toName} 정류장까지 약 ${l.meters}m 걸어요`; }
         continue;
       }
       if (l.mode === 'walk') {
-        if (i === 0 && !l.toBus) { start = stName(l.station).replace(/역$/, ''); walkBefore = null; continue; } // 출발 정류장 옆 역으로 걸어감
-        if (i === L.length - 1) { if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
+        if (i === 0 && !l.toBus) { start = stName(l.station).replace(/역$/, ''); walkStartM = l.meters; walkBefore = null; continue; } // 출발 정류장 옆 역으로 걸어감
+        if (i === L.length - 1) { walkEndM = l.meters; if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
         walkBefore = l; continue;
       }
       if (l.mode === 'subway') {
         const leg = { ...l, board: l.board || '' };
         delete leg.mode;
+        if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
         if (walkBefore && walkBefore.meters >= 30) leg.walkIn = `내려서 ${stName(walkBefore.station)}까지 약 ${walkBefore.meters}m 걸어요`;
         // 지하철을 탄 역(걷기 다음이면 그 역)
         leg.board = walkBefore ? walkBefore.station.replace(/역$/, '') : (legs.length ? legs[legs.length - 1].off : start);
@@ -382,15 +395,16 @@
       // 버스
       const leg = {
         line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), next: l.next, prev: l.prev,
-        off: l.off, board: l.board, count: l.count, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
+        off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
         hint: l.hint, warn: '',
       };
+      if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
       if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
         ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
       legs.push(leg); walkBefore = null;
     }
-    return { start, legs, walkEnd };
+    return { start, legs, walkEnd, walkEndM, walkStartM };
   }
 
   window.BUS = { load, lookup, find, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
