@@ -210,7 +210,9 @@ function buildPanels(way, key) {
     const warnText = leg.auto ? (leg.warn || '') : (leg.hint || '');
     const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
     // 역 ↔ 정류장 걷기 안내 (버스판)
-    if (leg.walkIn) hint.unshift({ t: leg.walkIn + (warnText ? ' · ' : ''), c: '#333' });
+    // 버스에서 내려 역까지 걷는 안내는 앞 버스의 '타고 가요' 컷(내린 뒤, 지하철 타기 전)에 넣었다
+    const prevBus = i > 0 && LINE_BY_ID[legs[i - 1].line].bus && legs[i - 1].auto;
+    if (leg.walkIn && !(prevBus && !L.bus)) hint.unshift({ t: leg.walkIn + (warnText ? ' · ' : ''), c: '#333' });
     const strip = [];
     const auto = L.bus ? null : ROUTER.lineStops(leg.line, board, leg.off);
     if (auto) Object.assign(leg, { next: auto.next, nextEx: auto.nextEx, prev: auto.prev, prevEx: auto.prevEx });
@@ -247,6 +249,7 @@ function buildPanels(way, key) {
       // ② 내리는 곳: 내리기 직전 정류장 → 내리는 정류장 (몇 번째는 버스 번호처럼 읽혀 쓰지 않음)
       const sh = window.BUS ? BUS.shortStop : (x => x);
       const busName = `${leg.busNo}번 버스${busColor}`;
+      const nextL = legs[i + 1] ? LINE_BY_ID[legs[i + 1].line] : null;
       const walk = leg.walkIn ? leg.walkIn.replace(/ 정류장까지 약 (\d+)m 걸어요$/, ' 정류장까지 $1m').replace(/^(.+?)에서 나와 .+ 정류장까지 (\d+m)$/, '$1에서 나와 $2 걸어요') : '';
       const s1 = [{ k: '타는 정류장', v: sh(leg.board || board) }];
       if (leg.next && leg.next !== leg.off) s1.push({ k: '탄 다음 정류장', v: sh(leg.next) });
@@ -266,7 +269,8 @@ function buildPanels(way, key) {
         scene: 'bus', line: L, station: sh(leg.off), busNo: leg.busNo, strip: s2,
         head: [{ t: busName, c: L.text }, { t: ' 타고 가요' }],
         sub: [{ t: leg.prev && leg.prev !== leg.next && leg.next !== leg.off ? `${sh(leg.prev)} 다음에 내려요` : '바로 다음 정류장에서 내려요', c: '#c0392b' }],
-        hint: [],
+        // 다음이 지하철이면: 내려서 역까지 걷는 길(지하철 타기 전에 알아야 함)
+        hint: nextL && !nextL.bus && legs[i + 1].walkIn ? [{ t: legs[i + 1].walkIn, c: '#333' }] : [],
       });
       return;
     }

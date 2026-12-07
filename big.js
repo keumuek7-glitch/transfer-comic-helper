@@ -36,6 +36,9 @@ function buildBigCards(way, key) {
       const b = [{ t: name, c: L.text, max: 150 }];
       if (leg.prev && leg.next !== leg.off) b.push({ t: '내리기 직전 정류장', c: '#888', max: 70 }, { t: sh(leg.prev), max: 100 }, { t: '▼', c: '#888', max: 60 });
       b.push({ t: `${sh(leg.off)}에서`, max: 110 }, { t: '내려요', c: BIG_RED, max: 120 });
+      // 다음이 지하철이면 내려서 역까지 걷는 길을 이 카드에(지하철 카드 전에)
+      const nx = legs[i + 1];
+      if (nx && !LINE_BY_ID[nx.line].bus && nx.walkIn) b.push({ t: nx.walkIn.replace(/^내려서 /, '').replace(/ 약 /, ' ').replace(/ 걸어요$/, ''), c: '#888', max: 70 }, { t: '걸어가요', c: '#888', max: 70 });
       cards.push({ lines: b, bar: L.color });
       return;
     }
