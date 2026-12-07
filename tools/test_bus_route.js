@@ -1,7 +1,7 @@
 // 사용: node tools/test_bus_route.js ["출발|도착" ...]  (브라우저 없이 경로 계산 확인)
 const fs=require('fs'),path=require('path');const dir=path.join(__dirname,'..');
 global.window=global;
-global.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(dir,f),'utf8'))});
+global.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync(path.join(dir,f.split('?')[0]),'utf8'))});
 const src=['lines.js','stations.js','route.js','bus-route.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n;\n');
 eval(src);
 (async()=>{

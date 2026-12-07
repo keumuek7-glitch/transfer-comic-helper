@@ -1,4 +1,4 @@
-// 지하철 + 버스(서울·인천) 경로 계산. route.js(ROUTER)를 먼저 불러야 한다.
+// 지하철 + 버스(서울·인천·경기) 경로 계산. route.js(ROUTER)를 먼저 불러야 한다.
 // 데이터는 data/bus/*.json (공공데이터를 앱에 내장한 것, 실시간 API 아님).
 // 어르신에게는 갈아타기가 가장 힘드므로, 지하철↔버스·버스↔버스 갈아타기도 지하철 환승과 같은 큰 비용을 둔다.
 (function () {
@@ -10,15 +10,18 @@
   const BUS_STOP = 3;               // 버스 한 정거장(지하철보다 조금 느리게 본다)
   const walkCost = m => 4 + m / 100; // 역 ↔ 정류장 걷기(100m마다 1)
 
+  const REGION = { s: '서울', i: '인천', g: '경기' };
+  // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
+  const DATA_V = '20261207f';
   let D = null;
   let loading = null;
 
   function load(base = 'data/bus/') {
     if (D) return Promise.resolve(D);
     if (loading) return loading;
-    const get = f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
-    loading = Promise.all([get('seoul.json'), get('incheon.json'), get('station-stops.json')])
-      .then(([seoul, incheon, ss]) => (D = build({ s: seoul, i: incheon }, ss)));
+    const get = f => fetch(base + f + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+    loading = Promise.all([get('seoul.json'), get('incheon.json'), get('gyeonggi.json'), get('station-stops.json')])
+      .then(([seoul, incheon, gyeonggi, ss]) => (D = build({ s: seoul, i: incheon, g: gyeonggi }, ss)));
     return loading;
   }
 
@@ -34,16 +37,24 @@
   }
 
   function build(regs, ss) {
-    const stops = [];   // gid -> { reg, name, lat, lon, ars }
-    const base = {};
+    const stops = [];   // gid -> { reg, name, lat, lon, ars, noStop }
+    // 서울·인천·경기 자료는 정류소 id 체계가 같다(경계 정류장은 여러 지역 자료에 함께 나옴).
+    // 같은 id는 한 정류장(gid)으로 합쳐서, 지역이 다른 버스끼리도 같은 정류장에서 갈아탈 수 있게 한다.
+    const gidOf = {}, byId = new Map();
     for (const [reg, d] of Object.entries(regs)) {
-      base[reg] = stops.length;
-      d.stops.forEach(([name, lat, lon, ars]) => stops.push({ reg, name, lat, lon, ars }));
+      gidOf[reg] = d.stops.map(([name, lat, lon, ars, id]) => {
+        if (id && byId.has(id)) { const o = stops[byId.get(id)]; if (!o.lat && lat) { o.lat = lat; o.lon = lon; } if (!o.ars && ars) o.ars = ars; return byId.get(id); }
+        const g = stops.length;
+        // (미정차)·(가상) 정류장은 노선 모양을 위한 점이라 타고 내릴 수 없다
+        stops.push({ reg, name, lat, lon, ars, noStop: /미정차|\(가상\)|가상정류/.test(name) });
+        if (id) byId.set(id, g);
+        return g;
+      });
     }
-    const routes = [];  // { reg, name, seq:[gid], turn }
+    const routes = [];  // { reg, name, seq:[gid], turn, type }
     for (const [reg, d] of Object.entries(regs))
-      d.routes.forEach(([name, seq, turn]) => {
-        const gseq = seq.map(i => base[reg] + i);
+      d.routes.forEach(([name, seq, turn, type]) => {
+        const gseq = seq.map(i => gidOf[reg][i]);
         let turnGuess = false;
         if (turn < 0 && gseq.length > 2) {
           // 서울 자료엔 회차 표시가 없다: 첫 정류장에서 가장 먼 정류장을 회차 지점으로 본다(추정)
@@ -52,7 +63,7 @@
           gseq.forEach((g, k) => { const b = stops[g]; if (a.lat && b.lat) { const x = Math.hypot(a.lat - b.lat, (a.lon - b.lon) * 0.8); if (x > best) { best = x; bi = k; } } });
           turn = bi; turnGuess = true;
         }
-        routes.push({ reg, name, seq: gseq, turn, turnGuess });
+        routes.push({ reg, name, seq: gseq, turn, turnGuess, type: type || '' });
       });
     const stopRoutes = new Map(); // gid -> [[ri, pos]]
     routes.forEach((r, ri) => r.seq.forEach((g, p) => {
@@ -67,7 +78,7 @@
       const id = k2id[k];
       if (!id || !R.ST[id]) continue;
       centers.push([R.ST[id].name, v[0], v[1]]);
-      const list = v[2].map(([reg, i, m]) => [base[reg === 's' ? 's' : 'i'] + i, m]);
+      const list = v[2].filter(([reg]) => gidOf[reg]).map(([reg, i, m]) => [gidOf[reg][i], m]).filter(([g]) => !stops[g].noStop);
       stationStops.set(id, list);
       list.forEach(([g, m]) => {
         if (!stopStations.has(g)) stopStations.set(g, []);
@@ -75,7 +86,7 @@
       });
     }
     const byName = new Map(); // 정류장 이름 -> [gid]
-    stops.forEach((s, g) => { if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(g); });
+    stops.forEach((s, g) => { if (s.noStop) return; if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(g); });
     const out = { stops, routes, stopRoutes, stationStops, stopStations, byName, centers };
     out.labels = makeStopLabels(out);
     return out;
@@ -117,7 +128,7 @@
       groups.forEach(gr => {
         const s = d.stops[gr[0]];
         const near = s.lat ? nearestStation(s, d.centers) : '';
-        let lb = near ? `${name} (${/역$/.test(near) ? near : near + '역'} 근처)` : `${name} (${s.reg === 's' ? '서울' : '인천'})`;
+        let lb = near ? `${name} (${/역$/.test(near) ? near : near + '역'} 근처)` : `${name} (${REGION[s.reg]})`;
         if (used.has(lb)) { used.set(lb, used.get(lb) + 1); lb = lb.replace(/\)$/, ` ${used.get(lb)})`); } else used.set(lb, 1);
         labels.set(lb, gr);
       });
@@ -226,11 +237,11 @@
         if (toStops && toStops.has(g)) relax(d, 'END', s);
         if (p[0] === 'P') endNear(d, g, s);
         const c = p[0] === 'W' ? 0 : XFER;
-        for (const [ri, pos] of D.stopRoutes.get(g) || []) if (pos + 1 < D.routes[ri].seq.length) relax(d + c, `B|${ri}|${pos}`, s);
+        if (!D.stops[g].noStop) for (const [ri, pos] of D.stopRoutes.get(g) || []) if (pos + 1 < D.routes[ri].seq.length) relax(d + c, `B|${ri}|${pos}`, s);
       } else if (p[0] === 'B') {
         const ri = +p[1], pos = +p[2], r = D.routes[ri];
         const g = r.seq[pos];
-        if (prev.get(s) && prev.get(s).startsWith('B|')) { // 한 정거장 이상 탄 뒤에만 내린다
+        if (prev.get(s) && prev.get(s).startsWith('B|') && !D.stops[g].noStop) { // 한 정거장 이상 탄 뒤에만 내린다
           if (toStops && toStops.has(g)) relax(d, 'END', s);
           endNear(d, g, s);
           relax(d, `P|${g}`, s);
@@ -294,16 +305,20 @@
       } else if (l.mode === 'bus') {
         const r = D.routes[l.ri];
         const name = g => D.stops[r.seq[g]].name;
-        const n = l.to - l.from;
+        // 다음·직전 정류장은 실제로 서는 곳만((미정차)·(가상) 점은 건너뜀)
+        const stopAt = k => !D.stops[r.seq[k]].noStop;
+        let nx = l.from + 1; while (nx < l.to && !stopAt(nx)) nx++;
+        let pv = l.to - 1; while (pv > l.from && !stopAt(pv)) pv--;
+        let n = 0; for (let k = l.from + 1; k <= l.to; k++) if (stopAt(k)) n++;
         // 방면: 다음 정류장 + 가는 쪽 끝(회차 전이면 회차 정류장, 지나면 종점). 서울 회차 정류장은 추정값
         const endIdx = r.turn > l.to ? r.turn : r.seq.length - 1; // 회차 지점을 지나 내리면 종점 쪽
         // 서울은 회차 지점이 추정값이라 끝 정류장을 말하지 않고 다음 정류장만 쓴다(틀린 방면 안내 방지)
         const turnName = !r.turnGuess && endIdx > l.to ? name(endIdx) : '';
         out.push({
-          mode: 'bus', region: r.reg === 's' ? '서울' : '인천', busNo: r.name,
+          mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars,
-          next: name(l.from + 1), prev: n >= 2 ? name(l.to - 1) : '', off: name(l.to), count: n,
-          dir: turnName && turnName !== name(l.from + 1) ? `${name(l.from + 1)}·${turnName}` : name(l.from + 1),
+          next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n,
+          dir: turnName && turnName !== name(nx) ? `${name(nx)}·${turnName}` : name(nx),
           hint: '',
         });
       } else out.push(l);
@@ -320,8 +335,10 @@
 
   // 버스 종류(색). 서울은 번호 규칙(간선 3자리 파랑, 지선 4자리 초록, 9xxx 광역 빨강, 2자리 순환 노랑, 동네 이름+숫자 마을),
   // M버스는 광역. 인천은 원본에 종류가 없어 색 이름을 말하지 않는 '일반버스'로 둔다.
-  function busType(reg, no) {
+  // 경기는 원본의 노선유형(routeTypeCd): 11 직행좌석·14 광역급행 → 빨강, 그 밖(일반·좌석·마을 등)은 '일반버스'.
+  function busType(reg, no, type) {
     if (/^M\d/.test(no)) return 'BUS_R';
+    if (reg === 'g') return ['11', '14'].includes(String(type)) ? 'BUS_R' : 'BUS_E';
     if (reg !== 's') return 'BUS_E';
     if (/^[가-힣]+\d+/.test(no)) return 'BUS_V';
     if (/^9\d{3}/.test(no)) return 'BUS_R';
@@ -362,11 +379,11 @@
       }
       // 버스
       const leg = {
-        line: busType(l.region === '서울' ? 's' : 'i', l.busNo), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), next: l.next, prev: l.prev,
+        line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
         hint: l.hint, warn: '',
       };
-      if (walkBefore) leg.walkIn = walkBefore.station
+      if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
         ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
       legs.push(leg); walkBefore = null;
