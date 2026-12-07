@@ -124,7 +124,7 @@ document.addEventListener('click', e => {
   if (act === 'shareGo') shareFiles(panelsMade.filter(p => p.way === 'go'));
   if (act === 'shareBack') shareFiles(panelsMade.filter(p => p.way === 'back'));
   if (act === 'shareLong') shareLong(b.dataset.way);
-  if (act === 'shareEach') shareFiles(panelsMade);
+  if (act === 'shareEach') shareLong('all');
   if (act === 'saveLong') { const L = longImages[b.dataset.way]; if (L) { downloadBlob(L.blob, L.file.name); showPressSave([L.blob]); } }
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
@@ -394,6 +394,12 @@ async function make() {
     const label = sec.key === 'go' ? '갈때' : '올때';
     longImages[sec.key] = { blob, file: new File([blob], `환승만화_${label}_한장.jpg`, { type: 'image/jpeg' }) };
     const li = new Image(); li.src = URL.createObjectURL(blob); li.alt = `${label} 세로 한 장 만화`; lp.appendChild(li);
+  }
+  // 만화 한꺼번에: 여러 장으로 보내면 카톡·문자 앱이 받는 순서를 섞으므로, 왕복 8컷을 순서대로 이은 한 장으로 보낸다
+  if (sections.length) {
+    const all = composeVertical(sections, 1080);
+    const blob = await new Promise(r => all.toBlob(r, 'image/jpeg', 0.9));
+    longImages.all = { blob, file: new File([blob], '환승만화_왕복_순서대로.jpg', { type: 'image/jpeg' }) };
   }
   document.querySelectorAll('[data-act=shareLong],[data-act=saveLong]').forEach(e => { e.hidden = !longImages[e.dataset.way]; });
   // 폴더폰용 큰 글씨 카드
