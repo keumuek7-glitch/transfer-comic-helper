@@ -437,6 +437,7 @@ async function make() {
   warn.innerHTML = problems.length ? `<b>확인해 주세요</b><ul>${problems.map(p => `<li>${esc(p)}</li>`).join('')}</ul>빈 칸은 그림에서 빠집니다.` : '';
   warn.hidden = !problems.length;
 
+  if (typeof renderExitPick === 'function') renderExitPick();
   try { await Promise.all(['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "Noto Sans KR"`, '가나다환승'))); } catch (e) { }
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
   if ($('#cut-total')) $('#cut-total').textContent = panelsMade.length;
