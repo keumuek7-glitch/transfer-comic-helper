@@ -48,7 +48,7 @@ function renderExitPick() {
     }).join('');
     box.innerHTML = `<b class="pick-title">${key === 'go' ? '갈 때' : '올 때'} ${esc(info.name)}역에서 가실 곳을 누르세요</b>`
       + `<input class="pick-find" data-pick="${key}" value="${esc(f)}" placeholder="이름으로 찾기 (예: 병원, 시장)" autocomplete="off">`
-      + `<div class="pick-list">${rows || '<p class="pick-none">찾는 이름이 목록에 없어요. 위 칸에 직접 적어 주세요.</p>'}</div>`;
+      + `<div class="pick-list">${rows || '<p class="pick-none">찾는 이름이 목록에 없어요. 위 칸에 출구 번호를 직접 적어 주세요.</p>'}</div>`;
   }
 }
 document.addEventListener('input', e => {
@@ -61,7 +61,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act="pickExit"]'); if (!b) return;
   const key = b.dataset.way, way = state[key];
   way.exit = b.dataset.ex; way.pickPlace = b.dataset.place;
-  // 갈 때는 고른 곳 이름을 마지막 컷 한마디로 (직접 적은 한마디는 덮어쓰지 않는다)
-  if (key === 'go' && (!way.note || way.note === way.autoNote)) { way.note = b.dataset.place; way.autoNote = way.note; }
+  // 갈 때는 고른 곳 이름을 마지막 컷에 함께 적는다
+  if (key === 'go') way.note = b.dataset.place;
   save(); make();
 });
