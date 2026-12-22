@@ -40,7 +40,7 @@ function lineWithColor(L, lang = I18N.msg, name = lineName(L, lang)) {
 const stationKey = n => String(n || '').replace(/\(.*?\)/g, '').trim().replace(/역$/, '');
 function stationInfo(name, lineId) {
   const s = STATION_CODES[`${lineId}|${stationKey(name)}`];
-  return s ? { code: s[0], roman: s[1] } : null;
+  return s ? { code: s[0], roman: s[1], ja: s[2], zh: s[3] } : null;
 }
 // 문장 안에서는 역번호를 ⟦번호|노선⟧ 표시로 넣어 두고, 그릴 때 노선색 동그라미로 바꾼다
 function stBadge(name, lineId, lang = I18N.msg) {

@@ -1,4 +1,4 @@
-# 공식 자료(서울 열린데이터광장 OA-15442)에서 역번호·로마자 표기를 뽑아 station-codes.js 를 만든다.
+# 공식 자료(서울 열린데이터광장 OA-15442)에서 역번호·로마자·일본어·중국어 표기를 뽑아 station-codes.js 를 만든다.
 # 실행: python3 tools/build_station_codes.py
 import csv, json, os, re
 
@@ -16,13 +16,19 @@ def norm(name):
     return re.sub(r'역$', '', re.sub(r'\(.*?\)', '', name).strip())
 
 
+# 일본어·중국어 역명은 괄호 안 부역명을 뺀다
+def norm_cjk(name):
+    return re.sub(r'[(（].*?[)）]', '', name).strip()
+
+
 out = {}
 with open(SRC, encoding='utf-8-sig') as f:
     for r in csv.DictReader(f):
         line = LINE_ID.get(r['LINE_NUM'])
         if line and r['FR_CODE'] and r['STATION_NM_ENG']:
-            out[f"{line}|{norm(r['STATION_NM'])}"] = [r['FR_CODE'].strip(), r['STATION_NM_ENG'].strip().replace('`', "'")]
+            out[f"{line}|{norm(r['STATION_NM'])}"] = [r['FR_CODE'].strip(), r['STATION_NM_ENG'].strip().replace('`', "'"),
+                                                 norm_cjk(r['STATION_NM_JPN']), norm_cjk(r['STATION_NM_CHN'])]
 with open(os.path.join(ROOT, 'station-codes.js'), 'w', encoding='utf-8') as f:
-    f.write('// 자동 생성(tools/build_station_codes.py). 역번호·로마자: 서울 열린데이터광장 OA-15442\n')
+    f.write('// 자동 생성(tools/build_station_codes.py). 역번호·로마자·일본어·중국어 역명: 서울 열린데이터광장 OA-15442\n')
     f.write('const STATION_CODES = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
 print(len(out))
