@@ -711,6 +711,17 @@ function findRouteBus() {
   renderSummary();
   make();
 }
+// 후보 한 줄: 역번호 동그라미(모든 노선) + 한글 + 로마자(외국어 화면) + 일본어·중국어 역명
+function stationOption(label) {
+  const s = Object.values(ROUTER.ST).find(x => x.label === label);
+  const infos = s ? [...s.lines].map(id => ({ id, ...stationInfo(s.names[id] || s.name, id) })).filter(x => x.code) : [];
+  const badges = infos.map(x => richHtml(`⟦${x.code}|${x.id}⟧`)).join('');
+  const names = [esc(label)];
+  if (infos.length && I18N.ui !== 'ko') names.push(esc(infos[0].roman));
+  const local = infos.length ? infos[0][I18N.ui] : '';
+  if (local) names.push(`<span lang="${I18N.ui === 'zh' ? 'zh-CN' : 'ja'}">${esc(local)}</span>`);
+  return `${badges} ${names.join(' · ')}`;
+}
 // 역 이름 후보: 브라우저 기본 목록(datalist)은 카카오톡 안 브라우저 등에서 화면에 겹쳐 그려져서 직접 만든다
 function setupSuggest(id) {
   const input = $('#' + id), box = document.querySelector(`.suggest[data-for="${id}"]`);
@@ -721,7 +732,7 @@ function setupSuggest(id) {
     if (lk) {
       const hit = [...ROMAN_INDEX.filter(x => x.key.startsWith(lk)), ...ROMAN_INDEX.filter(x => !x.key.startsWith(lk) && x.key.includes(lk))].slice(0, 6);
       if (hit.length) {
-        box.innerHTML = hit.map(x => `<button type="button" class="sg" data-v="${esc(x.label)}">${richHtml(`⟦${x.code}|${x.id}⟧`)} ${esc(x.roman)} ${esc(x.label)}</button>`).join('');
+        box.innerHTML = hit.map(x => `<button type="button" class="sg" data-v="${esc(x.label)}">${stationOption(x.label)}</button>`).join('');
         box.hidden = false; return;
       }
     }
@@ -735,7 +746,7 @@ function setupSuggest(id) {
     // 휴대폰에서 후보가 길면 아래 버튼을 밀어내므로 5개만 보이고 나머지는 '더 보기'로 (검수 12-07)
     const list = box.dataset.more === t ? all : all.slice(0, 5);
     if (!list.length || (list.length === 1 && list[0].l === input.value.trim())) { box.hidden = true; box.innerHTML = ''; return; }
-    box.innerHTML = list.map(({ l, bus }) => `<button type="button" class="sg${bus ? ' sg-bus' : ''}" data-v="${esc(l)}">${bus ? `<span class="sg-tag">${T('버스 정류장')}</span> ` : ''}${esc(l)}${!bus && I18N.ui !== 'ko' ? (x => x ? ` · ${esc(x.roman)}` : '')(ROMAN_INDEX.find(x => x.label === l)) : ''}</button>`).join('') + (all.length > list.length ? `<button type="button" class="sg sg-more" data-more="1">${T('후보 {n}개 더 보기', { n: all.length - list.length })}</button>` : '');
+    box.innerHTML = list.map(({ l, bus }) => `<button type="button" class="sg${bus ? ' sg-bus' : ''}" data-v="${esc(l)}">${bus ? `<span class="sg-tag">${T('버스 정류장')}</span> ` : ''}${bus ? esc(l) : stationOption(l)}</button>`).join('') + (all.length > list.length ? `<button type="button" class="sg sg-more" data-more="1">${T('후보 {n}개 더 보기', { n: all.length - list.length })}</button>` : '');
     box.hidden = false;
   };
   input.addEventListener('input', render);
