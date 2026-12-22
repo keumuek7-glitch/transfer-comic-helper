@@ -1,7 +1,7 @@
 // 만화 한 컷을 캔버스에 그린다. 그림은 미리 정한 장면(승강장, 환승 통로, 출구, 버스 정류장, 경로 한눈에)
 // 위에 역 이름, 노선색, 안내 글자를 자동으로 넣는다.
 const W = 1200, H = 900;
-const FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+let FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 const INK = '#2a2a2a';
 
 function rr(ctx, x, y, w, h, r) {
@@ -199,7 +199,13 @@ function stationSign(ctx, x, y, w, h, name, line) {
   rr(ctx, x + w - bandW - 8, y + 8, bandW, h - 16, 6); fillStroke(ctx, line.color, 0);
   badge(ctx, x + w - bandW / 2 - 8, y + h / 2, h * 0.34, line);
   ctx.fillStyle = '#ffffff';
-  fitText(ctx, name, x + (w - bandW - 8) / 2, y + h / 2 + 2, w - bandW - 40, h * 0.62, '900');
+  const tx = x + (w - bandW - 8) / 2, tw = w - bandW - 40;
+  const roman = stRoman(name, line.id);
+  if (I18N.msg === 'ko') fitText(ctx, name, tx, y + h / 2 + 2, tw, h * 0.62, '900');
+  else {
+    fitText(ctx, stBadge(name, line.id), tx, y + (roman ? h * 0.38 : h / 2), tw, h * 0.5, '900');
+    if (roman) fitText(ctx, roman, tx, y + h * 0.78, tw, h * 0.28, '700');
+  }
   ctx.restore();
 }
 // 노선 동그라미 표시
@@ -208,15 +214,15 @@ function badge(ctx, cx, cy, r, line) {
   circle(ctx, cx, cy, r, line.color, 3);
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, r - 4, 0, 7); ctx.stroke();
   ctx.fillStyle = isLight(line.color) ? '#222' : '#fff';
-  const label = line.bus ? '버스' : line.short;
+  const label = line.bus ? M('버스') : line.short;
   fitText(ctx, label, cx, cy + 1, r * 1.6, label.length > 2 ? r * 0.62 : r * 1.05, '900');
   ctx.restore();
 }
 function fitText(ctx, text, cx, cy, maxW, size, weight = '700') {
   let s = size;
-  do { ctx.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (ctx.measureText(text).width > maxW && s > 10);
+  do { ctx.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (textW(ctx, text) > maxW && s > 10);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, cx, cy);
+  drawText(ctx, text, cx, cy);
 }
 // 세로 기둥 표지
 function pillar(ctx, x, top, bottom, w, line, text) {
@@ -322,13 +328,13 @@ function transferSign(ctx, x, y, w, h, line, dir) {
   badge(ctx, x + 100, y + h / 2, 52, line);
   ctx.fillStyle = '#ffd400'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   const tw = w - 300;
-  const t1 = (line.bus ? '버스 타는 곳' : line.name + ' 갈아타는 곳');
+  const t1 = line.bus ? M('버스 타는 곳') : M('{x} 갈아타는 곳', { x: lineName(line) });
   let fs = 60; do { ctx.font = `900 ${fs}px ${FONT}`; fs -= 2; } while (ctx.measureText(t1).width > tw && fs > 20);
   ctx.fillText(t1, x + 175, y + (dir ? h * 0.34 : h / 2));
   if (dir) {
     ctx.fillStyle = '#ffffff';
-    let f2 = 44; do { ctx.font = `700 ${f2}px ${FONT}`; f2 -= 2; } while (ctx.measureText(dir).width > tw && f2 > 18);
-    ctx.fillText(dir, x + 175, y + h * 0.72);
+    let f2 = 44; do { ctx.font = `700 ${f2}px ${FONT}`; f2 -= 2; } while (textW(ctx, dir) > tw && f2 > 18);
+    drawText(ctx, dir, x + 175, y + h * 0.72);
   }
   // 화살표
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -349,8 +355,14 @@ function stationStrip(ctx, items, line) {
     ctx.fillStyle = it.off ? '#c0392b' : '#444';
     fitText(ctx, it.k, x + bw / 2, y + 36, bw - 24, 38, '900');
     ctx.fillStyle = it.off ? '#c0392b' : '#1b1b1b';
-    fitText(ctx, it.v, x + bw / 2, y + (it.s ? 98 : 110), bw - 24, 76, '900');
-    if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 148, bw - 24, 36, '900'); }
+    if (it.r) {
+      fitText(ctx, it.v, x + bw / 2, y + 84, bw - 24, 62, '900');
+      ctx.fillStyle = '#333'; fitText(ctx, it.r, x + bw / 2, y + 128, bw - 24, 36, '700');
+      if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 156, bw - 24, 26, '900'); }
+    } else {
+      fitText(ctx, it.v, x + bw / 2, y + (it.s ? 98 : 110), bw - 24, 76, '900');
+      if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 148, bw - 24, 36, '900'); }
+    }
     if (i < n - 1) {
       const ax = x + bw + gap / 2, ay = y + h / 2;
       // 굵고 또렷한 화살표: 흰 테두리 + 진한 빨강
@@ -388,7 +400,7 @@ function sceneExit(ctx, d) {
   rr(ctx, 760, 330, 400, 120, 12); fillStroke(ctx, '#ffd400', 4);
   ctx.fillStyle = '#222';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const label = d.exitLabel || '나가는 곳';
+  const label = d.exitLabel || M('나가는 곳');
   fitText(ctx, label, 960, 392, 360, 60, '900');
   if (d.home) {
     // 집 그림
@@ -427,12 +439,12 @@ function sceneBus(ctx, d) {
   circle(ctx, 560, 690, 42, '#333', 4); circle(ctx, 560, 690, 16, '#aaa', 3);
   rr(ctx, 180, 560, 330, 0, 0);
   ctx.fillStyle = '#fff';
-  fitText(ctx, d.busNo ? d.busNo : '버스', 330, 580, 300, 44, '900');
+  fitText(ctx, d.busNo ? d.busNo : M('버스'), 330, 580, 300, 44, '900');
   // 정류장 표지
   limb(ctx, [[1000, 860], [1000, 420]], 12, '#7c8389');
   rr(ctx, 880, 300, 240, 140, 14); fillStroke(ctx, line.color, 4);
   ctx.fillStyle = isLight(line.color) ? '#222' : '#fff';
-  fitText(ctx, d.busNo ? d.busNo + '번' : '버스', 1000, 350, 210, 56, '900');
+  fitText(ctx, d.busNo ? M('{n}번', { n: d.busNo }) : M('버스'), 1000, 350, 210, 56, '900');
   fitText(ctx, d.station.replace(/역$/, ''), 1000, 410, 210, 30, '700');
   drawAttendant(ctx, 760, 880, 0.82, 1);
   drawElder(ctx, 1080, 885, 0.84, -1);
@@ -456,10 +468,13 @@ function sceneOverview(ctx, d) {
     circle(ctx, x, y, 26, '#fff', 5);
     ctx.fillStyle = '#222';
     // 어르신이 읽기 쉽게 역 이름을 크게
-    fitText(ctx, s.name.replace(/역$/, ''), x, y + 100, Math.min(320, (x1 - x0) / Math.max(1, n - 1) - 12), 90, '900');
+    const nm = s.name.replace(/역$/, ''), sw = Math.min(320, (x1 - x0) / Math.max(1, n - 1) - 12);
+    const roman = stRoman(nm, s.at);
+    fitText(ctx, stBadge(nm, s.at), x, y + 100, sw, 90, '900');
+    if (roman) { ctx.fillStyle = '#333'; fitText(ctx, roman, x, y + 165, sw, 44, '700'); }
     ctx.fillStyle = '#666';
-    const tag = i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승');
-    fitText(ctx, tag, x, y + 175, 200, 56, '900');
+    const tag = M(i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승'));
+    fitText(ctx, tag, x, y + (I18N.msg === 'ko' ? 175 : 222), 200, I18N.msg === 'ko' ? 56 : 44, '900');
   });
   drawElder(ctx, 1040, 900, 0.48, -1);
   drawAttendant(ctx, 150, 900, 0.48, 1);
@@ -470,15 +485,18 @@ function sceneOverview(ctx, d) {
 function layoutRuns(ctx, runs, maxW, maxSize, minSize, maxLines, weight) {
   // 공백에서만 줄을 바꾼다. 색이 다른 조각이라도 공백 없이 붙어 있으면 한 단어로 본다.
   const pieces = [];
-  runs.forEach(r => r.t.split(/( +)/).forEach(p => { if (p) pieces.push({ t: p, c: r.c, sp: /^ +$/.test(p) }); }));
+  const split = I18N.msg === 'ja' || I18N.msg === 'zh'
+    ? /(⟦[^⟧]*⟧[가-힣A-Za-z0-9.\-]*|[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef][)\u3001\u3002\u300d\uff09\uff01\uff1f]*| +)/ : /( +)/;
+  runs.forEach(r => r.t.split(split).forEach(p => { if (p) pieces.push({ t: p, c: r.c, sp: /^ +$/.test(p) }); }));
   const words = []; let curW = null;
   pieces.forEach(p => {
     if (p.sp) { words.push({ sp: true, parts: [p] }); curW = null; }
+    else if ((I18N.msg === 'ja' || I18N.msg === 'zh') && /^[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef⟦]/.test(p.t)) { words.push({ sp: false, parts: [p] }); curW = null; }
     else { if (!curW) { curW = { sp: false, parts: [] }; words.push(curW); } curW.parts.push(p); }
   });
   for (let size = maxSize; size >= minSize; size -= 2) {
     ctx.font = `${weight} ${size}px ${FONT}`;
-    const wOf = w => w.parts.reduce((a, p) => a + ctx.measureText(p.t).width, 0);
+    const wOf = w => w.parts.reduce((a, p) => a + textW(ctx, p.t), 0);
     const lines = [[]]; let w = 0;
     for (const word of words) {
       const ww = wOf(word);
@@ -490,7 +508,7 @@ function layoutRuns(ctx, runs, maxW, maxSize, minSize, maxLines, weight) {
       }
       lines[lines.length - 1].push(...word.parts); w += ww;
     }
-    const widest = Math.max(...lines.map(l => l.reduce((a, x) => a + ctx.measureText(x.t).width, 0)));
+    const widest = Math.max(...lines.map(l => l.reduce((a, x) => a + textW(ctx, x.t), 0)));
     if (lines.length <= maxLines && widest <= maxW) return { size, lines };
   }
   ctx.font = `${weight} ${minSize}px ${FONT}`;
@@ -505,10 +523,10 @@ function drawRunsLines(ctx, layout, x, y, weight) {
     // 흰 테두리 먼저
     line.forEach(word => {
       ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(10, layout.size * 0.22);
-      ctx.strokeText(word.t, cx, by); cx += ctx.measureText(word.t).width;
+      drawText(ctx, word.t, cx, by, true); cx += textW(ctx, word.t);
     });
     cx = x;
-    line.forEach(word => { ctx.fillStyle = word.c || '#1b1b1b'; ctx.fillText(word.t, cx, by); cx += ctx.measureText(word.t).width; });
+    line.forEach(word => { ctx.fillStyle = word.c || '#1b1b1b'; drawText(ctx, word.t, cx, by); cx += textW(ctx, word.t); });
   });
   return layout.lines.length * lh;
 }
@@ -519,16 +537,21 @@ function drawPanel(canvas, p) {
   canvas.width = W; canvas.height = H;
   const numW = 96;
   // 1) 글자 배치를 먼저 계산해 글자가 끝나는 높이를 안다
-  const head = layoutRuns(ctx, p.head, W - 70 - 60 - numW, 100, 64, 1, '900');
-  const sub = p.sub && p.sub.length ? layoutRuns(ctx, p.sub, W - 70 - 60 - 20, 84, 56, 1, '900') : null;
-  const hint = p.hint && p.hint.length ? layoutRuns(ctx, p.hint, W - 70 - 60 - 20, 60, 42, 2, '900') : null;
+  const fl = I18N.msg !== 'ko'; // 외국어는 글이 길어 줄을 더 쓴다
+  const headW = W - 70 - 60 - numW;
+  let head = layoutRuns(ctx, p.head, headW, fl ? 84 : 100, 64, 1, '900');
+  // 외국어 제목이 한 줄에 안 들어가면 두 줄로
+  if (fl && head.lines[0].reduce((a, x) => a + textW(ctx, x.t), 0) > headW) head = layoutRuns(ctx, p.head, headW, 84, 52, 2, '900');
+  const sub = p.sub && p.sub.length ? layoutRuns(ctx, p.sub, W - 70 - 60 - 20, fl ? 62 : 84, fl ? 42 : 56, fl ? 2 : 1, '900') : null;
+  const hint = p.hint && p.hint.length ? layoutRuns(ctx, p.hint, W - 70 - 60 - 20, fl ? 46 : 60, fl ? 30 : 42, fl ? 3 : 2, '900') : null;
   const top = 46;
   const headH = Math.max(head.lines.length * head.size * 1.18, 84) + 6;
   const subH = sub ? sub.lines.length * sub.size * 1.22 + 4 : 0;
   const hintH = hint ? hint.lines.length * hint.size * 1.22 : 0;
   const textBottom = top + headH + subH + hintH;
   // 글자가 길면 그림을 그만큼 아래로 내린다 (최대 130px)
-  const shift = Math.min(150, Math.max(0, textBottom - 300));
+  // 외국어 '한눈에' 컷은 노선 동그라미가 글자에 가리지 않게 더 내린다
+  const shift = fl && p.scene === 'overview' ? Math.min(230, Math.max(0, textBottom - 250)) : Math.min(150, Math.max(0, textBottom - 300));
 
   ctx.save();
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
@@ -576,6 +599,6 @@ function composeVertical(sections, width = 900) {
     s.canvases.forEach(cv => { ctx.drawImage(cv, 0, y, width, ph); y += ph + gap; });
   });
   ctx.fillStyle = '#888';
-  fitText(ctx, '환승 만화 도우미', width / 2, total - 38, width - 40, 26, '700');
+  fitText(ctx, M('환승 만화 도우미'), width / 2, total - 38, width - 40, 26, '700');
   return c;
 }
