@@ -10,7 +10,7 @@ function bigDir(d, lineId, isBus) { // '다음 역·(큰 역)·종점' → 다�
 // 역 이름 줄. 외국어면 동그라미 역번호를 앞에 붙이고 아래 줄에 로마자
 function bigStation(name, lineId, max, tmpl) {
   const t = stBadge(name, lineId), r = stRoman(name, lineId);
-  return [{ t: tmpl ? M(tmpl, { x: t }) : t, max }, ...(r ? [{ t: r, c: '#444', max: 56 }] : [])];
+  return [{ t: tmpl ? M(tmpl, { x: t }) : t, max }, ...(r ? r.split('\n').map(x => ({ t: x, c: '#444', max: 56 })) : [])];
 }
 
 function buildBigCards(way, key) {

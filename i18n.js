@@ -42,7 +42,7 @@ function stationInfo(name, lineId) {
   const s = STATION_CODES[`${lineId}|${stationKey(name)}`];
   return s ? { code: s[0], roman: s[1], ja: s[2], zh: s[3] } : null;
 }
-// 일본어 한자 역명(일본어판 위키백과에서 확인한 역만). 검색과 후보에만 쓴다
+// 일본어 한자 역명(일본어판 위키백과에서 확인한 역만). 검색·후보·만화에 쓴다
 const kanjiName = (name, lineId) => (typeof STATION_KANJI === 'undefined' ? '' : STATION_KANJI[`${lineId}|${stationKey(name)}`] || '');
 // 문장 안에서는 역번호를 ⟦번호|노선⟧ 표시로 넣어 두고, 그릴 때 노선색 동그라미로 바꾼다
 function stBadge(name, lineId, lang = I18N.msg) {
@@ -54,11 +54,15 @@ function stRoman(name, lineId, lang = I18N.msg) {
   if (lang === 'ko') return '';
   const s = stationInfo(name, lineId);
   // 일본어·중국어는 로마자 대신 그 나라말 역명, 영어만 로마자
-  return s ? (lang === 'en' ? s.roman : s[lang]) : '';
+  if (!s) return '';
+  if (lang === 'en') return s.roman;
+  const kanji = lang === 'ja' ? kanjiName(name, lineId) : '';
+  return kanji ? `${kanji}\n${s.ja}` : s[lang]; // 두 줄: 그림에서는 그대로, 문장에서는 ／ 로 잇는다
 }
+const oneLine = s => String(s).replace(/\n/g, '／');
 function stFull(name, lineId, lang = I18N.msg) {
   const r = stRoman(name, lineId, lang);
-  return stBadge(name, lineId, lang) + (r ? ` (${r})` : '');
+  return stBadge(name, lineId, lang) + (r ? ` (${oneLine(r)})` : '');
 }
 const BADGE_RE = /⟦([^|⟧]+)\|([^⟧]*)⟧/;
 /** 문자(SMS)처럼 그림이 없는 곳: 번호만 남긴다 */
@@ -71,7 +75,7 @@ const fontPx = ctx => +(/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 40])[1];
 const badgeParts = text => String(text).split(/(⟦[^⟧]*⟧)/).filter(Boolean);
 // 역번호 글자는 항상 같은 크기로 두고, 긴 번호(P177 등)는 동그라미를 옆으로 늘린다
 const badgePill = (px, code) => Math.max(px * 1.18, String(code).length * px * 0.37 + px * 0.34);
-const badgeWidth = (px, part) => badgePill(px, BADGE_RE.exec(part)[1]) + px * 0.12;
+const badgeWidth = (px, part) => badgePill(px, BADGE_RE.exec(part)[1]) + px * 0.26;
 function textW(ctx, text) {
   if (!String(text).includes('⟦')) return ctx.measureText(text).width;
   const px = fontPx(ctx);
@@ -96,11 +100,11 @@ function drawText(ctx, text, x, y, halo) {
     }
     if (halo) { cx += badgeWidth(px, p); continue; }
     const [, code, id] = m, color = (LINE_BY_ID[id] || {}).color || '#555';
-    const h = px * 1.16, bw = badgePill(px, code), bx = cx + badgeWidth(px, p) / 2;
+    const h = px * 1.02, bw = badgePill(px, code), bx = cx + badgeWidth(px, p) / 2;
     ctx.save();
     rr(ctx, bx - bw / 2, cy - h / 2, bw, h, h / 2);
     ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.lineWidth = Math.max(3, px * 0.11); ctx.strokeStyle = color; ctx.stroke();
+    ctx.lineWidth = Math.max(3, px * 0.08); ctx.strokeStyle = color; ctx.stroke();
     ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     let s = px * 0.66;
     do { ctx.font = `900 ${s}px sans-serif`; s -= 1; } while (ctx.measureText(code).width > bw * 0.84 && s > 6);

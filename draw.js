@@ -203,8 +203,9 @@ function stationSign(ctx, x, y, w, h, name, line) {
   const roman = stRoman(name, line.id);
   if (I18N.msg === 'ko') fitText(ctx, name, tx, y + h / 2 + 2, tw, h * 0.62, '900');
   else {
-    fitText(ctx, stBadge(name, line.id), tx, y + (roman ? 44 : h / 2), tw, 66, '900');
-    if (roman) fitRoman(ctx, roman, tx, y + 108, tw, 50);
+    const two = roman.includes('\n');
+    fitText(ctx, stBadge(name, line.id), tx, y + (two ? 42 : roman ? 44 : h / 2), tw, two ? 60 : 66, '900');
+    if (roman) fitRoman(ctx, roman, tx, y + (two ? 104 : 112), tw, two ? 42 : 50);
   }
   ctx.restore();
 }
@@ -226,6 +227,10 @@ function fitText(ctx, text, cx, cy, maxW, size, weight = '700') {
 }
 // 로마자 병기: 긴 이름은 글자를 줄이기 전에 두 줄로 나눈다. cy 는 첫 줄 가운데
 function fitRoman(ctx, text, cx, cy, maxW, size, weight = '700') {
+  if (text.includes('\n')) { // 일본어: 한자 줄 + 가타카나 줄
+    text.split('\n').forEach((t, i) => fitText(ctx, t, cx, cy + i * size * 1.08, maxW, size, weight));
+    return;
+  }
   ctx.font = `${weight} ${size}px ${FONT}`;
   const words = text.split(' ');
   if (words.length < 2 || ctx.measureText(text).width <= maxW) { fitText(ctx, text, cx, cy, maxW, size, weight); return; }
@@ -362,7 +367,8 @@ function transferSign(ctx, x, y, w, h, line, dir) {
 function stationStrip(ctx, items, line) {
   if (!items || !items.length) return;
   const fl = items.some(it => it.r);
-  const y = fl ? 650 : 700, h = fl ? 222 : 172, x0 = 28, x1 = W - 28, gap = 58;
+  const two = items.some(it => (it.r || '').includes('\n'));
+  const y = two ? 604 : fl ? 650 : 700, h = two ? 268 : fl ? 222 : 172, x0 = 28, x1 = W - 28, gap = 58;
   const n = items.length, bw = (x1 - x0 - gap * (n - 1)) / n;
   items.forEach((it, i) => {
     const x = x0 + i * (bw + gap);
@@ -373,8 +379,8 @@ function stationStrip(ctx, items, line) {
     ctx.fillStyle = it.off ? '#c0392b' : '#1b1b1b';
     if (it.r) {
       fitText(ctx, it.v, x + bw / 2, y + 90, bw - 16, 64, '900');
-      ctx.fillStyle = '#333'; fitRoman(ctx, it.r, x + bw / 2, y + 146, bw - 16, 50);
-      if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 204, bw - 24, 28, '900'); }
+      ctx.fillStyle = '#333'; fitRoman(ctx, it.r, x + bw / 2, y + 152, bw - 16, two ? 46 : 50);
+      if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + (two ? 250 : 206), bw - 24, 28, '900'); }
     } else {
       fitText(ctx, it.v, x + bw / 2, y + (it.s ? 98 : 110), bw - 24, 76, '900');
       if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + 148, bw - 24, 36, '900'); }
@@ -471,7 +477,10 @@ function sceneOverview(ctx, d) {
   // 노선도 한 줄
   const stops = d.stops; // [{name, line}] line = 그 정류장에서 다음까지 타는 노선
   const n = stops.length;
-  const x0 = 170, x1 = 1030, y = 430;
+  const x0 = 170, x1 = 1030;
+  // 역 이름 아래가 두 줄(한자·가타카나)이면 잘리지 않게 노선을 조금 올린다
+  const two = stops.some(s => stRoman(s.name.replace(/역$/, ''), s.at).includes('\n'));
+  const y = two ? 400 : 430;
   for (let i = 0; i < n - 1; i++) {
     const a = lerp(x0, x1, i / (n - 1)), b = lerp(x0, x1, (i + 1) / (n - 1));
     ctx.lineCap = 'round';
@@ -489,7 +498,7 @@ function sceneOverview(ctx, d) {
     // 양 끝 역의 긴 이름이 테두리에 잘리지 않게 글자 중심을 안쪽으로 당긴다
     const tx = Math.max(40 + sw / 2, Math.min(W - 40 - sw / 2, x));
     fitText(ctx, stBadge(nm, s.at), tx, y + 100, sw, 90, '900');
-    if (roman) { ctx.fillStyle = '#333'; fitRoman(ctx, roman, tx, y + 172, sw, 60); }
+    if (roman) { ctx.fillStyle = '#333'; fitRoman(ctx, roman, tx, y + (two ? 172 : 182), sw, two ? 50 : 60); }
     ctx.fillStyle = '#666';
     const tag = M(i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승'));
     // 외국어는 로마자 줄이 있어, 아래에 두면 사람 그림과 겹친다. 동그라미 위에 둔다

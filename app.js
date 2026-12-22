@@ -382,7 +382,7 @@ function panelText(p) {
   if (p.scene === 'overview') out.push(p.stops.map(s => stFull(bare(s.name), s.at)).join(' → '));
   if (flat(p.sub)) out.push(flat(p.sub));
   // 만화에 작게 적힌 급행 정보(s)도 문자에 넣는다 (검수 12-07: 문자에서 급행/일반 정보가 빠짐)
-  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}${x.r ? ` (${x.r})` : ''}${x.s ? `(${x.s})` : ''}`).join(' → '));
+  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}${x.r ? ` (${oneLine(x.r)})` : ''}${x.s ? `(${x.s})` : ''}`).join(' → '));
   if (flat(p.hint)) out.push(flat(p.hint));
   return plainText(out.join('\n'));
 }
