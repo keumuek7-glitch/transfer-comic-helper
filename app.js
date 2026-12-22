@@ -14,8 +14,8 @@ function load() {
     const fromHash = location.hash.startsWith('#r=') ? JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))) : null;
     const saved = fromHash || JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved && saved.go && saved.back) state = saved;
-    // 갈 곳을 직접 적는 칸을 없앴으므로, 예전에 적어 저장된 글은 지운다(목록에서 고른 곳만 남긴다)
-    if (state.go.note && state.go.note !== state.go.pickPlace) state.go.note = '';
+    // 출구 번호·갈 곳을 넣는 칸을 없앴으므로, 예전에 저장된 값은 지운다(지울 방법이 없이 만화에 남지 않게)
+    for (const w of [state.go, state.back]) { w.exit = ''; w.note = ''; w.pickPlace = ''; }
   } catch (e) { /* 저장값이 깨졌으면 빈 값으로 */ }
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -85,8 +85,6 @@ document.addEventListener('input', e => {
     // 출구를 직접 고치면 목록에서 골랐던 곳 이름은 맞지 않을 수 있어 지운다
     if (f === 'exit') clearPick(state[key]);
     save();
-    // 결과 위 출구 칸: 다 친 뒤 잠깐 멈추면 컷을 다시 그린다
-    if (t.dataset.remake) { clearTimeout(window._rm); window._rm = setTimeout(() => make(true), 900); }
   }
 });
 function clearPick(way) { if (way.pickPlace && way.note === way.pickPlace) way.note = ''; way.pickPlace = ''; }
@@ -452,7 +450,6 @@ async function make(stay) {
   const families = [...new Set(['Noto Sans KR', FONT.split('"')[1]])];
   try { await Promise.all(families.flatMap(f => ['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "${f}"`, sample)))); } catch (e) { }
   if ($('#cut-total')) $('#cut-total').textContent = panelsMade.length;
-  document.querySelectorAll('[data-remake]').forEach(inp => { if (inp !== document.activeElement) { const [k, f] = inp.dataset.top.split('.'); inp.value = state[k][f] || ''; } });
   // 그 자리에서 다시 그릴 때는 높이를 잡아 둬, 아래에 있는 출구 칸이 밀려 올라가지 않게 한다
   const box = $('#panels'); box.style.minHeight = stay === true ? `${box.offsetHeight}px` : ''; box.innerHTML = '';
   const sections = [];
