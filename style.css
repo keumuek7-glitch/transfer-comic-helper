@@ -4,6 +4,9 @@ body {
   font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-size: 19px; line-height: 1.5;
 }
+/* 일본어·중국어 화면: 해당 언어 글꼴을 먼저 써야 한자 굵기가 고르다 */
+:lang(ja) body { font-family: "Noto Sans JP", "Noto Sans KR", "Hiragino Sans", sans-serif; }
+:lang(zh-CN) body { font-family: "Noto Sans SC", "Noto Sans KR", "PingFang SC", sans-serif; }
 header, main, footer { max-width: 720px; margin: 0 auto; padding: 16px; }
 header h1 { font-size: 32px; margin: 8px 0 4px; font-weight: 900; }
 header p { margin: 0 0 12px; }
@@ -106,4 +109,4 @@ footer details { margin-top: 8px; } footer summary { cursor: pointer; font-weigh
 
 .langs { display: flex; flex-wrap: wrap; gap: 8px; }
 .langs label { flex: 1 1 200px; margin: 0; }
-.stno { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 2px; border: 3px solid; border-radius: 999px; background: #fff; color: #111; font-size: .72em; font-weight: 900; vertical-align: middle; margin-right: 2px; }
+.stno { display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 4px; border: 3px solid; border-radius: 999px; background: #fff; color: #111; font-size: .92em; font-weight: 900; vertical-align: middle; margin-right: 2px; }

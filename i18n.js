@@ -66,11 +66,13 @@ const richHtml = s => String(s).replace(new RegExp(BADGE_RE, 'g'), (m, code, id)
 /* ---------- 캔버스: 표시가 든 글 재고 그리기 ---------- */
 const fontPx = ctx => +(/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 40])[1];
 const badgeParts = text => String(text).split(/(⟦[^⟧]*⟧)/).filter(Boolean);
-const badgeWidth = px => px * 1.08;
+// 역번호 글자는 항상 같은 크기로 두고, 긴 번호(P177 등)는 동그라미를 옆으로 늘린다
+const badgePill = (px, code) => Math.max(px * 1.18, String(code).length * px * 0.37 + px * 0.34);
+const badgeWidth = (px, part) => badgePill(px, BADGE_RE.exec(part)[1]) + px * 0.12;
 function textW(ctx, text) {
   if (!String(text).includes('⟦')) return ctx.measureText(text).width;
   const px = fontPx(ctx);
-  return badgeParts(text).reduce((a, p) => a + (BADGE_RE.test(p) ? badgeWidth(px) : ctx.measureText(p).width), 0);
+  return badgeParts(text).reduce((a, p) => a + (BADGE_RE.test(p) ? badgeWidth(px, p) : ctx.measureText(p).width), 0);
 }
 // fillText 처럼 쓴다. textAlign·textBaseline(middle/alphabetic)을 따른다. halo 면 흰 테두리(strokeText)만 그린다
 function drawText(ctx, text, x, y, halo) {
@@ -89,19 +91,19 @@ function drawText(ctx, text, x, y, halo) {
       if (halo) ctx.strokeText(p, cx, y); else ctx.fillText(p, cx, y);
       cx += ctx.measureText(p).width; continue;
     }
-    if (halo) { cx += badgeWidth(px); continue; }
+    if (halo) { cx += badgeWidth(px, p); continue; }
     const [, code, id] = m, color = (LINE_BY_ID[id] || {}).color || '#555';
-    const r = px * 0.5, bx = cx + badgeWidth(px) / 2;
+    const h = px * 1.16, bw = badgePill(px, code), bx = cx + badgeWidth(px, p) / 2;
     ctx.save();
-    ctx.beginPath(); ctx.arc(bx, cy, r, 0, Math.PI * 2);
+    rr(ctx, bx - bw / 2, cy - h / 2, bw, h, h / 2);
     ctx.fillStyle = '#fff'; ctx.fill();
     ctx.lineWidth = Math.max(3, px * 0.11); ctx.strokeStyle = color; ctx.stroke();
     ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    let s = px * 0.5;
-    do { ctx.font = `900 ${s}px sans-serif`; s -= 1; } while (ctx.measureText(code).width > r * 1.6 && s > 6);
+    let s = px * 0.66;
+    do { ctx.font = `900 ${s}px sans-serif`; s -= 1; } while (ctx.measureText(code).width > bw * 0.84 && s > 6);
     ctx.fillText(code, bx, cy + px * 0.02);
     ctx.restore();
-    cx += badgeWidth(px);
+    cx += badgeWidth(px, p);
   }
   ctx.textAlign = align; ctx.fillStyle = fill;
 }

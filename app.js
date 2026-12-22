@@ -446,10 +446,11 @@ async function make(stay) {
 
   if (typeof renderExitPick === 'function') renderExitPick();
   FONT = canvasFont();
-  const sample = { ko: '가나다환승', ja: '가나다乗り換え', en: '가나다Exit', zh: '가나다换乘车' }[I18N.msg];
+  panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
+  // 웹 글꼴은 글자 묶음별로 나눠 내려오므로, 만화에 실제로 쓰는 글자를 모두 넘겨 미리 받는다
+  const sample = JSON.stringify(panelsMade) + Object.keys(MESSAGES).map(k => M(k)).join('');
   const families = [...new Set(['Noto Sans KR', FONT.split('"')[1]])];
   try { await Promise.all(families.flatMap(f => ['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "${f}"`, sample)))); } catch (e) { }
-  panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
   if ($('#cut-total')) $('#cut-total').textContent = panelsMade.length;
   document.querySelectorAll('[data-remake]').forEach(inp => { if (inp !== document.activeElement) { const [k, f] = inp.dataset.top.split('.'); inp.value = state[k][f] || ''; } });
   const box = $('#panels'); box.innerHTML = '';
