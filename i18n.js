@@ -70,6 +70,63 @@ const plainText = s => String(s).replace(new RegExp(BADGE_RE, 'g'), '$1 ');
 /** 화면(HTML)용: 이미 esc 한 글의 표시를 동그라미로 */
 const richHtml = s => String(s).replace(new RegExp(BADGE_RE, 'g'), (m, code, id) => `<span class="stno" style="border-color:${(LINE_BY_ID[id] || {}).color || '#555'}">${code}</span>`);
 
+/* ---------- 긴 역 이름은 그림에서 두 줄로 (줄이거나 빼지 않는다) ---------- */
+// 나누는 자리를 | 로 적어 둔다. 여기에 없는 이름은 한 줄 그대로
+const LONG_NAMES = new Map([
+  '동대문역사|문화공원',
+  '가산|디지털단지',
+  '구로|디지털단지',
+  '디지털|미디어시티',
+  '부천|종합운동장',
+  '인천공항|1터미널',
+  '인천공항|2터미널',
+  '남동|인더스파크',
+  '서울지방|병무청',
+  '서울대|벤처타운',
+  '전대.|에버랜드',
+  '4·19|민주묘지',
+  '경기도청|북부청사',
+  '아시아드|경기장',
+  '송도달빛|축제공원',
+  '東大門歴史|文化公園',
+  '仁川国際空港|1ターミナル',
+  '仁川国際空港|2ターミナル',
+  'トンデムンヨクサ|ムンファゴンウォン',
+  'カサン・|デジタルダンジ',
+  'クロ・|デジタルダンジ',
+  'デジタル|メディアシティ',
+  'プチョンジョンハブ|ンドンジャン',
+  'ナムドン・|インドスパーク',
+  'ソウルジバン|ビョンムチョン',
+  'ソウルデ|ベンチャータウン',
+  'チョンデ・|エバーランド',
+  'サ.イルグ|ミンジュミョジ',
+  'キョンギドチョン|プップチョンサ',
+  'アジアード|競技場',
+  'ソンドダルピッ|チュクチェゴンウォン',
+  '东大门历史|文化公园',
+].map(x => [x.replace('|', ''), x.split('|')]));
+// '⟦205|L2⟧동대문역사문화공원' → '⟦205|L2⟧동대문역사\n문화공원' (역번호 동그라미는 첫 줄에)
+function splitLong(text) {
+  return String(text).split('\n').map(line => {
+    const [, badge = '', name] = /^(⟦[^⟧]*⟧)?(.*)$/.exec(line);
+    const two = LONG_NAMES.get(name);
+    return two ? badge + two.join('\n') : line;
+  }).join('\n');
+}
+// 여러 줄을 주어진 칸에 위에서부터 쌓아 그린다. rows: [{t, size, color}], 넘치면 함께 줄인다
+function drawStack(ctx, rows, cx, top, maxW, maxH) {
+  const lines = rows.flatMap(r => splitLong(r.t).split('\n').map(t => ({ ...r, t })));
+  const k = Math.min(1, maxH / lines.reduce((a, l) => a + l.size * 1.14, 0));
+  let y = top;
+  for (const l of lines) {
+    ctx.fillStyle = l.color;
+    fitText(ctx, l.t, cx, y + l.size * k * 0.57, maxW, l.size * k, '900');
+    y += l.size * k * 1.14;
+  }
+}
+const isLong = name => LONG_NAMES.has(name);
+
 /* ---------- 캔버스: 표시가 든 글 재고 그리기 ---------- */
 const fontPx = ctx => +(/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 40])[1];
 const badgeParts = text => String(text).split(/(⟦[^⟧]*⟧)/).filter(Boolean);

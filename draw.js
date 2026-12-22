@@ -190,6 +190,8 @@ function tiledFloor(ctx, vpX, vpY, top, color = '#d9d9d9', line = '#bdbdbd') {
 
 // 역 이름 표지판 (가로)
 function stationSign(ctx, x, y, w, h, name, line) {
+  const long = isLong(name);
+  if (long) { x -= 220; w += 220; if (I18N.msg !== 'ko') h += 60; else h += 30; }
   ctx.save();
   // 매다는 줄
   ctx.strokeStyle = '#555'; ctx.lineWidth = 4;
@@ -201,7 +203,8 @@ function stationSign(ctx, x, y, w, h, name, line) {
   ctx.fillStyle = '#ffffff';
   const tx = x + (w - bandW - 8) / 2, tw = w - bandW - 40;
   const roman = stRoman(name, line.id);
-  if (I18N.msg === 'ko') fitText(ctx, name, tx, y + h / 2 + 2, tw, h * 0.62, '900');
+  if (long) drawStack(ctx, [{ t: stBadge(name, line.id), size: 60, color: '#fff' }, ...(roman ? roman.split('\n').map((t, i) => ({ t, size: i === 0 && roman.includes('\n') ? 40 : 36, color: '#fff' })) : [])], tx, y + 8, tw, h - 16);
+  else if (I18N.msg === 'ko') fitText(ctx, name, tx, y + h / 2 + 2, tw, h * 0.62, '900');
   else {
     const two = roman.includes('\n');
     fitText(ctx, stBadge(name, line.id), tx, y + (two ? 42 : roman ? 44 : h / 2), tw, two ? 60 : 66, '900');
@@ -366,9 +369,11 @@ function transferSign(ctx, x, y, w, h, line, dir) {
 // 아래쪽 역 이름 띠: [탄 다음 역] → [내리기 직전 역] → [내리는 역]
 function stationStrip(ctx, items, line) {
   if (!items || !items.length) return;
+  const bareName = v => String(v).replace(BADGE_RE, '');
+  const long = items.some(it => isLong(bareName(it.v)));
   const fl = items.some(it => it.r);
   const two = items.some(it => (it.r || '').includes('\n'));
-  const y = two ? 604 : fl ? 650 : 700, h = two ? 268 : fl ? 222 : 172, x0 = 28, x1 = W - 28, gap = 58;
+  const y = long ? 540 : two ? 604 : fl ? 650 : 700, h = long ? 332 : two ? 268 : fl ? 222 : 172, x0 = 28, x1 = W - 28, gap = 58;
   const n = items.length, bw = (x1 - x0 - gap * (n - 1)) / n;
   items.forEach((it, i) => {
     const x = x0 + i * (bw + gap);
@@ -377,7 +382,12 @@ function stationStrip(ctx, items, line) {
     ctx.fillStyle = it.off ? '#c0392b' : '#444';
     fitText(ctx, it.k, x + bw / 2, y + 36, bw - 24, 38, '900');
     ctx.fillStyle = it.off ? '#c0392b' : '#1b1b1b';
-    if (it.r) {
+    if (long) {
+      const rows = [{ t: it.v, size: 58, color: ctx.fillStyle },
+        ...(it.r ? it.r.split('\n').map(t => ({ t, size: 40, color: '#333' })) : []),
+        ...(it.s ? [{ t: it.s, size: 28, color: '#555' }] : [])];
+      drawStack(ctx, rows, x + bw / 2, y + 62, bw - 16, h - 70);
+    } else if (it.r) {
       fitText(ctx, it.v, x + bw / 2, y + 90, bw - 16, 64, '900');
       ctx.fillStyle = '#333'; fitRoman(ctx, it.r, x + bw / 2, y + 152, bw - 16, two ? 46 : 50);
       if (it.s) { ctx.fillStyle = '#555'; fitText(ctx, it.s, x + bw / 2, y + (two ? 250 : 206), bw - 24, 28, '900'); }
@@ -497,12 +507,18 @@ function sceneOverview(ctx, d) {
     const roman = stRoman(nm, s.at);
     // 양 끝 역의 긴 이름이 테두리에 잘리지 않게 글자 중심을 안쪽으로 당긴다
     const tx = Math.max(40 + sw / 2, Math.min(W - 40 - sw / 2, x));
+    if (isLong(nm)) {
+      drawStack(ctx, [{ t: stBadge(nm, s.at), size: 70, color: '#222' }, ...(roman ? roman.split('\n').map(t => ({ t, size: 44, color: '#333' })) : [])], tx, y + 56, Math.max(sw, 400 - (stops.length - 2) * 100), 872 - (d.shift || 0) - (y + 56));
+    } else {
     fitText(ctx, stBadge(nm, s.at), tx, y + 100, sw, 90, '900');
     if (roman) { ctx.fillStyle = '#333'; fitRoman(ctx, roman, tx, y + (two ? 172 : 182), sw, two ? 50 : 60); }
+    }
     ctx.fillStyle = '#666';
     const tag = M(i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승'));
     // 외국어는 로마자 줄이 있어, 아래에 두면 사람 그림과 겹친다. 동그라미 위에 둔다
-    fitText(ctx, tag, x, y + (I18N.msg === 'ko' ? 175 : -64), 200, I18N.msg === 'ko' ? 56 : 44, '900');
+    // 긴 이름이 두 줄이면 한국어에서도 아래 글자와 겹치지 않게 위에 둔다
+    const under = I18N.msg === 'ko' && !stops.some(t => isLong(t.name.replace(/역$/, '')));
+    fitText(ctx, tag, x, y + (under ? 175 : -64), 200, under ? 56 : 44, '900');
   });
   // 외국어는 로마자가 아래까지 차지해 작은 사람 그림을 넣지 않는다
   if (I18N.msg === 'ko') { drawElder(ctx, 1040, 900, 0.48, -1); drawAttendant(ctx, 150, 900, 0.48, 1); }
@@ -569,7 +585,10 @@ function drawPanel(canvas, p) {
   const headW = W - 70 - 60 - numW;
   let head = layoutRuns(ctx, p.head, headW, fl ? 84 : 100, 64, 1, '900');
   // 외국어 제목이 한 줄에 안 들어가면 두 줄로
-  if (fl && head.lines[0].reduce((a, x) => a + textW(ctx, x.t), 0) > headW) head = layoutRuns(ctx, p.head, headW, 84, 52, 2, '900');
+  const over = () => { ctx.font = `900 ${head.size}px ${FONT}`; return head.lines.some(l => l.reduce((a, x) => a + textW(ctx, x.t), 0) > headW); };
+  if (over()) head = layoutRuns(ctx, p.head, headW, 84, 52, 2, '900');
+  // 긴 역 이름은 두 줄로도 잘릴 수 있어 세 줄까지 쓴다
+  if (over()) head = layoutRuns(ctx, p.head, headW, 70, 40, 3, '900');
   const sub = p.sub && p.sub.length ? layoutRuns(ctx, p.sub, W - 70 - 60 - 20, fl ? 62 : 84, fl ? 42 : 56, fl ? 2 : 1, '900') : null;
   // 방면 역이 많아 두 줄을 넘으면 세 줄까지 쓴다 (오른쪽 잘림 방지)
   const subFit = fl && sub && sub.lines.some(l => l.reduce((a, x) => a + textW(ctx, x.t), 0) > W - 150) ? layoutRuns(ctx, p.sub, W - 150, 50, 38, 3, '900') : sub;
@@ -588,6 +607,7 @@ function drawPanel(canvas, p) {
   rr(ctx, 16, 16, W - 32, H - 32, 46); ctx.clip();
   ctx.fillStyle = '#f6f2ea'; ctx.fillRect(0, 0, W, H);
   const scenes = { platform: sceneTrainPlatform, transfer: sceneTransfer, exit: sceneExit, bus: sceneBus, overview: sceneOverview };
+  p.shift = shift;
   ctx.save(); ctx.translate(0, shift);
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
   ctx.restore();
