@@ -36,7 +36,7 @@ function lineWithColor(L, lang = I18N.msg, name = lineName(L, lang)) {
   return lang === 'en' ? `${name} (${c})` : lang === 'ko' ? `${name}(${c})` : `${name}（${c}）`;
 }
 
-/* ---------- 역명: 동그라미 역번호 + 한글 + 로마자 ---------- */
+/* ---------- 역명: 동그라미 역번호 + 한글 + 외국어 표기 ---------- */
 const stationKey = n => String(n || '').replace(/\(.*?\)/g, '').trim().replace(/역$/, '');
 function stationInfo(name, lineId) {
   const s = STATION_CODES[`${lineId}|${stationKey(name)}`];
@@ -51,7 +51,8 @@ function stBadge(name, lineId, lang = I18N.msg) {
 function stRoman(name, lineId, lang = I18N.msg) {
   if (lang === 'ko') return '';
   const s = stationInfo(name, lineId);
-  return s ? s.roman : '';
+  // 일본어·중국어는 로마자 대신 그 나라말 역명, 영어만 로마자
+  return s ? (lang === 'en' ? s.roman : s[lang]) : '';
 }
 function stFull(name, lineId, lang = I18N.msg) {
   const r = stRoman(name, lineId, lang);
