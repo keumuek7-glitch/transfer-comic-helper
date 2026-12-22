@@ -4,6 +4,9 @@ body {
   font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-size: 19px; line-height: 1.5;
 }
+/* 일본어·중국어 화면: 해당 언어 글꼴을 먼저 써야 한자 굵기가 고르다 */
+:lang(ja) body { font-family: "Noto Sans JP", "Noto Sans KR", "Hiragino Sans", sans-serif; }
+:lang(zh-CN) body { font-family: "Noto Sans SC", "Noto Sans KR", "PingFang SC", sans-serif; }
 header, main, footer { max-width: 720px; margin: 0 auto; padding: 16px; }
 header h1 { font-size: 32px; margin: 8px 0 4px; font-weight: 900; }
 header p { margin: 0 0 12px; }
