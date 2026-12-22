@@ -649,7 +649,7 @@ const cjkKey = v => (/[\u3040-\u30ff\u3400-\u9fff]/.test(v)
   ? v.normalize('NFKC').replace(/\(.*?\)|[\s・·]/g, '').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/(.)[駅站]$/, '$1')
   : '');
 const CJK_INDEX = Object.values(ROUTER.ST).flatMap(s => {
-  const keys = new Set([...s.lines].flatMap(id => { const i = stationInfo(s.names[id] || s.name, id); return i ? [cjkKey(i.ja), cjkKey(i.zh)] : []; }));
+  const keys = new Set([...s.lines].flatMap(id => { const i = stationInfo(s.names[id] || s.name, id); return i ? [cjkKey(i.ja), cjkKey(i.zh), cjkKey(kanjiName(s.names[id] || s.name, id))] : []; }));
   return [...keys].filter(Boolean).map(key => ({ label: s.label, key }));
 });
 // 후보: 똑같은 이름, 앞부분이 같은 이름, 가운데에 든 이름 순서
@@ -740,7 +740,8 @@ function stationOption(label) {
   const names = [esc(label)];
   if (infos.length && I18N.ui !== 'ko') names.push(esc(infos[0].roman));
   const local = infos.length ? infos[0][I18N.ui] : '';
-  if (local) names.push(`<span lang="${I18N.ui === 'zh' ? 'zh-CN' : 'ja'}">${esc(local)}</span>`);
+  const kanji = I18N.ui === 'ja' && infos.length ? kanjiName(s.names[infos[0].id] || s.name, infos[0].id) : '';
+  if (local) names.push(`<span lang="${I18N.ui === 'zh' ? 'zh-CN' : 'ja'}">${esc(kanji ? `${local}（${kanji}）` : local)}</span>`);
   return `${badges} ${names.join(' · ')}`;
 }
 // 역 이름 후보: 브라우저 기본 목록(datalist)은 카카오톡 안 브라우저 등에서 화면에 겹쳐 그려져서 직접 만든다
