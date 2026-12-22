@@ -644,7 +644,26 @@ const ROMAN_INDEX = (() => {
   return out.sort((a, b) => a.key.localeCompare(b.key));
 })();
 const latinKey = v => (/^[A-Za-z]/.test(v.trim()) ? v.trim().toLowerCase().replace(/[^a-z0-9]/g, '') : '');
+// 일본어·중국어로 적은 역 이름도 찾는다. 히라가나는 가타카나로, 끝의 駅·站 은 빼고 견준다
+const cjkKey = v => (/[\u3040-\u30ff\u3400-\u9fff]/.test(v)
+  ? v.normalize('NFKC').replace(/\(.*?\)|[\s・·]/g, '').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/(.)[駅站]$/, '$1')
+  : '');
+const CJK_INDEX = Object.values(ROUTER.ST).flatMap(s => {
+  const keys = new Set([...s.lines].flatMap(id => { const i = stationInfo(s.names[id] || s.name, id); return i ? [cjkKey(i.ja), cjkKey(i.zh)] : []; }));
+  return [...keys].filter(Boolean).map(key => ({ label: s.label, key }));
+});
+// 후보: 똑같은 이름, 앞부분이 같은 이름, 가운데에 든 이름 순서
+function cjkHits(k) {
+  const rank = x => (x.key === k ? 0 : x.key.startsWith(k) ? 1 : 2);
+  return [...new Set(CJK_INDEX.filter(x => x.key.includes(k)).sort((a, b) => rank(a) - rank(b) || a.key.length - b.key.length).map(x => x.label))];
+}
 function pickStation(inputId, label) {
+  const c = cjkKey($(inputId).value);
+  if (c) {
+    const hit = [...new Set(CJK_INDEX.filter(x => x.key === c).map(x => x.label))];
+    if (hit.length === 1) $(inputId).value = hit[0];
+    else if (hit.length > 1) { toast(T('"{v}" 이름이 여러 곳이에요. 목록에서 "○○역 근처"나 노선이 붙은 이름을 골라 주세요.', { v: $(inputId).value })); $(inputId).focus(); return null; }
+  }
   const k = latinKey($(inputId).value);
   if (k) {
     const hit = ROMAN_INDEX.filter(x => x.key === k);
@@ -735,6 +754,14 @@ function setupSuggest(id) {
       const hit = [...ROMAN_INDEX.filter(x => x.key.startsWith(lk)), ...ROMAN_INDEX.filter(x => !x.key.startsWith(lk) && x.key.includes(lk))].slice(0, 6);
       if (hit.length) {
         box.innerHTML = hit.map(x => `<button type="button" class="sg" data-v="${esc(x.label)}">${stationOption(x.label)}</button>`).join('');
+        box.hidden = false; return;
+      }
+    }
+    const ck = cjkKey(t);
+    if (ck) {
+      const hit = cjkHits(ck).slice(0, 6);
+      if (hit.length) {
+        box.innerHTML = hit.map(l => `<button type="button" class="sg" data-v="${esc(l)}">${stationOption(l)}</button>`).join('');
         box.hidden = false; return;
       }
     }
