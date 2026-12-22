@@ -37,18 +37,18 @@ function renderExitPick() {
     const info = exitsFor(state[key]);
     if (!EXITS.data) { box.innerHTML = ''; EXITS.load().then(renderExitPick).catch(() => {}); continue; }
     if (!info) { box.innerHTML = ''; continue; }
-    if (!info.exits.length) { box.innerHTML = `<p class="pick-none">${esc(info.name)}역은 출구 주변 자료가 없어요. 위 칸에 출구 번호를 직접 적어 주세요.</p>`; continue; }
+    if (!info.exits.length) { box.innerHTML = `<p class="pick-none">${T('{x}역은 출구 주변 자료가 없어요. 위 칸에 출구 번호를 직접 적어 주세요.', { x: esc(info.name) })}</p>`; continue; }
     const f = exitPickFilter[key];
     const cur = (state[key].exit || '').replace(/번\s*출구$|번$/, '');
     const rows = info.exits.map(([ex, places]) => {
       const shown = f ? places.filter(p => p.includes(f)) : places;
       if (!shown.length && (f || !info.work.has(ex))) return '';
-      const w = info.work.has(ex) ? '<span class="pick-work">공사 중일 수 있어요</span>' : '';
-      return `<div class="pick-row${ex === cur ? ' on' : ''}"><span class="pick-ex">${esc(ex)}번 출구</span>${w}${shown.map(p => `<button type="button" class="pick-place${ex === cur && p === state[key].pickPlace ? ' on' : ''}" data-act="pickExit" data-way="${key}" data-ex="${esc(ex)}" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>`;
+      const w = info.work.has(ex) ? `<span class="pick-work">${T('공사 중일 수 있어요')}</span>` : '';
+      return `<div class="pick-row${ex === cur ? ' on' : ''}"><span class="pick-ex">${T('{n}번 출구', { n: esc(ex) })}</span>${w}${shown.map(p => `<button type="button" class="pick-place${ex === cur && p === state[key].pickPlace ? ' on' : ''}" data-act="pickExit" data-way="${key}" data-ex="${esc(ex)}" data-place="${esc(p)}">${esc(p)}</button>`).join('')}</div>`;
     }).join('');
-    box.innerHTML = `<b class="pick-title">${key === 'go' ? '갈 때' : '올 때'} ${esc(info.name)}역에서 가실 곳을 누르세요</b>`
-      + `<input class="pick-find" data-pick="${key}" value="${esc(f)}" placeholder="이름으로 찾기 (예: 병원, 시장)" autocomplete="off">`
-      + `<div class="pick-list">${rows || '<p class="pick-none">찾는 이름이 목록에 없어요. 위 칸에 출구 번호를 직접 적어 주세요.</p>'}</div>`;
+    box.innerHTML = `<b class="pick-title">${I18N.ui === 'ko' ? `${key === 'go' ? '갈 때' : '올 때'} ${esc(info.name)}역에서 가실 곳을 누르세요` : T('{way} {x}역에서 가실 곳을 누르세요', { way: T(key === 'go' ? '갈 때' : '올 때'), x: esc(info.name) })}</b>`
+      + `<input class="pick-find" data-pick="${key}" value="${esc(f)}" placeholder="${T('이름으로 찾기 (예: 병원, 시장)')}" autocomplete="off">`
+      + `<div class="pick-list">${rows || `<p class="pick-none">${T('찾는 이름이 목록에 없어요. 위 칸에 출구 번호를 직접 적어 주세요.')}</p>`}</div>`;
   }
 }
 document.addEventListener('input', e => {

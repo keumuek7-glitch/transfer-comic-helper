@@ -7,28 +7,32 @@
 <meta name="description" content="부모님 길 안내를 큰 글씨 네 컷 만화로 만들어 카톡·문자로 보내세요.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261222a">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;800;900&family=Noto+Sans+JP:wght@700;800;900&family=Noto+Sans+SC:wght@700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261223a">
 </head>
 <body>
 <header>
-  <h1>환승 만화 도우미</h1>
-  <p>출발역과 도착역만 넣으면, 갈 때·올 때 <b>큰 글씨 환승 만화</b>를 만들어 드려요. 컷마다 사진으로 저장하거나 카톡·문자로 바로 보낼 수 있어요.</p>
+  <div class="langs">
+    <label>🌐 <span data-i18n>화면 언어</span><select id="ui-lang"></select></label>
+    <label>✉️ <span data-i18n>받는 사람 언어 (만화·문자)</span><select id="msg-lang"></select></label>
+  </div>
+  <h1 data-i18n>환승 만화 도우미</h1>
+  <p data-i18n>출발역과 도착역만 넣으면, 갈 때·올 때 <b>큰 글씨 환승 만화</b>를 만들어 드려요. 컷마다 사진으로 저장하거나 카톡·문자로 바로 보낼 수 있어요.</p>
 </header>
 
 <main>
   <section class="way finder">
-    <h2>1. 어디서 어디로 가세요?</h2>
-    <label>출발 (집 근처 역이나 버스 정류장)
-      <input id="f-from" placeholder="예: 잠실" autocomplete="off" autocorrect="off" spellcheck="false">
+    <h2 data-i18n>1. 어디서 어디로 가세요?</h2>
+    <label><span data-i18n>출발 (집 근처 역이나 버스 정류장)</span>
+      <input id="f-from" data-i18n-ph="예: 잠실" placeholder="예: 잠실" autocomplete="off" autocorrect="off" spellcheck="false">
     </label>
     <div class="suggest" data-for="f-from" hidden></div>
-    <label>도착 (가실 곳 근처 역이나 버스 정류장)
-      <input id="f-to" placeholder="예: 영등포" autocomplete="off" autocorrect="off" spellcheck="false">
+    <label><span data-i18n>도착 (가실 곳 근처 역이나 버스 정류장)</span>
+      <input id="f-to" data-i18n-ph="예: 영등포" placeholder="예: 영등포" autocomplete="off" autocorrect="off" spellcheck="false">
     </label>
     <div class="suggest" data-for="f-to" hidden></div>
-    <button class="big make" data-act="find">환승 경로 자동으로 찾기</button>
-    <p class="small">수도권 지하철·전철 24개 노선과 <b>서울·인천·경기 버스</b>(공공데이터, 2026년 6·11·12월 기준)의 정류장 순서로 갈아타기가 가장 적은 길을 찾아, 갈 때·올 때 만화를 바로 만들어요.</p>
+    <button class="big make" data-act="find" data-i18n>환승 경로 자동으로 찾기</button>
+    <p class="small" data-i18n>수도권 지하철·전철 24개 노선과 <b>서울·인천·경기 버스</b>(공공데이터, 2026년 6·11·12월 기준)의 정류장 순서로 갈아타기가 가장 적은 길을 찾아, 갈 때·올 때 만화를 바로 만들어요.</p>
     <div id="summary"></div>
   </section>
 
@@ -68,39 +72,42 @@
   </div>
 
   <section id="result" hidden>
-    <h2>완성된 만화</h2>
-    <p class="small"><b>한 컷씩</b>은 갈 때·올 때 컷을 한 번에 한 컷씩 차례로, <b>만화 한꺼번에</b>는 왕복 <span id="cut-total">8</span>컷을 순서대로 이은 그림 한 장으로 보내요(여러 장으로 보내면 받는 쪽에서 순서가 섞여서). 한 컷씩은 한 컷 보내고 이 화면으로 돌아와 <b>"다음 컷 보내기"</b>를 누르세요. 받는 사람은 처음에 한 번 고르면 다음부터는 같은 대화창을 고르면 돼요. 폴더폰이면 <b>문자</b> 버튼을 쓰세요.</p>
+    <h2 data-i18n>완성된 만화</h2>
+    <p class="small" data-i18n><b>한 컷씩</b>은 갈 때·올 때 컷을 한 번에 한 컷씩 차례로, <b>만화 한꺼번에</b>는 모든 컷을 순서대로 이은 그림 한 장으로 보내요. 폴더폰이면 <b>문자</b> 버튼을 쓰세요.</p>
     <div class="exit-ask">
-      <b>나갈 출구를 골라 주세요</b>
-      <p>아래 목록에서 가실 곳을 누르면 출구 번호가 저절로 들어가요. 목록에 없으면 출구 번호만 직접 적어 주세요. 마지막 컷에 크게 들어가요.</p>
-      <label>갈 때 나갈 출구 번호<input id="r-go-exit" data-top="go.exit" data-remake="1" placeholder="예: 3" inputmode="numeric"></label>
+      <b data-i18n>나갈 출구를 골라 주세요</b>
+      <p data-i18n>아래 목록에서 가실 곳을 누르면 출구 번호가 저절로 들어가요. 목록에 없으면 출구 번호만 직접 적어 주세요. 마지막 컷에 크게 들어가요.</p>
+      <label><span data-i18n>갈 때 나갈 출구 번호</span><input id="r-go-exit" data-i18n-ph="예: 3" data-top="go.exit" data-remake="1" placeholder="예: 3" inputmode="numeric"></label>
       <div class="exit-pick" id="exit-pick-go"></div>
-      <label>올 때 나갈 출구 번호<input id="r-back-exit" data-top="back.exit" data-remake="1" placeholder="예: 6" inputmode="numeric"></label>
+      <label><span data-i18n>올 때 나갈 출구 번호</span><input id="r-back-exit" data-i18n-ph="예: 6" data-top="back.exit" data-remake="1" placeholder="예: 6" inputmode="numeric"></label>
       <div class="exit-pick" id="exit-pick-back"></div>
     </div>
     <button class="big" data-act="seq" data-kind="comic">만화 한 컷씩 보내기</button>
-    <button class="big all-comic" data-act="shareEach">만화 한꺼번에 보내기</button>
+    <button class="big all-comic" data-act="shareEach" data-i18n>만화 한꺼번에 보내기</button>
     <button class="big back-btn" data-act="seq" data-kind="text">문자 한 컷씩 보내기</button>
-    <button class="big all-text" data-act="allText">문자 한꺼번에 보내기</button>
+    <button class="big all-text" data-act="allText" data-i18n>문자 한꺼번에 보내기</button>
     <div id="panels"></div>
     <div id="big-preview" class="bigs" hidden></div>
     <div id="long-preview" class="long" hidden></div>
   </section>
 </main>
 <div id="press" hidden>
-  <div class="press-bar"><b class="press-msg">그림을 손가락으로 길게 누르고 "이미지 저장"을 고르세요.</b> <span class="press-sub">저장한 사진을 카톡이나 문자에 첨부하면 됩니다.</span><button data-act="closePress">닫기</button></div>
+  <div class="press-bar"><b class="press-msg" data-i18n>그림을 손가락으로 길게 누르고 "이미지 저장"을 고르세요.</b> <span class="press-sub" data-i18n>저장한 사진을 카톡이나 문자에 첨부하면 됩니다.</span><button data-act="closePress" data-i18n>닫기</button></div>
   <div class="press-imgs"></div>
 </div>
 <div id="toast" hidden></div>
-<div id="kakao-bar" hidden><b>카카오톡 안에서 열려 있어 보내기가 안 될 수 있어요.</b><button data-act="openExternal">인터넷 브라우저로 열기</button></div>
-<footer>무료 앱 · 입력한 경로는 이 휴대폰에만 저장되고 어디로도 전송되지 않아요.<details><summary>자료 출처 보기</summary>역 순서 출처: 한국어 위키백과 노선 문서 (CC BY-SA 4.0, 2026년 12월 기준). 노선이 새로 열리거나 바뀌면 실제 안내와 다를 수 있어요.<br>버스 노선·정류장 출처: 서울 열린데이터광장(2026.11), 공공데이터포털 인천광역시(2026.6)·경기도 GBIS(2026.12)·국토교통부(2026.11), 역 위치·출구별 주변 시설: 국가철도공단(2026.6). 버스 노선은 자주 바뀌니 타기 전에 정류장 안내를 꼭 확인하세요.</details></footer>
-<script src="lines.js?v=20261222a"></script>
-<script src="stations.js?v=20261222a"></script>
-<script src="route.js?v=20261222a"></script>
-<script src="bus-route.js?v=20261222a"></script>
-<script src="draw.js?v=20261222a"></script>
-<script src="big.js?v=20261222a"></script>
-<script src="app.js?v=20261222a"></script>
-<script src="exit-pick.js?v=20261222a"></script>
+<div id="kakao-bar" hidden><b data-i18n>카카오톡 안에서 열려 있어 보내기가 안 될 수 있어요.</b><button data-act="openExternal" data-i18n>인터넷 브라우저로 열기</button></div>
+<footer><span data-i18n>무료 앱 · 입력한 경로는 이 휴대폰에만 저장되고 어디로도 전송되지 않아요.</span><details><summary data-i18n>자료 출처 보기</summary>역 순서 출처: 한국어 위키백과 노선 문서 (CC BY-SA 4.0, 2026년 12월 기준). 노선이 새로 열리거나 바뀌면 실제 안내와 다를 수 있어요.<br>버스 노선·정류장 출처: 서울 열린데이터광장(2026.11), 공공데이터포털 인천광역시(2026.6)·경기도 GBIS(2026.12)·국토교통부(2026.11), 역 위치·출구별 주변 시설: 국가철도공단(2026.6). 역번호·로마자 표기: 서울 열린데이터광장 OA-15442. 버스 노선은 자주 바뀌니 타기 전에 정류장 안내를 꼭 확인하세요.</details></footer>
+<script src="messages.js?v=20261223a"></script>
+<script src="station-codes.js?v=20261223a"></script>
+<script src="i18n.js?v=20261223a"></script>
+<script src="lines.js?v=20261223a"></script>
+<script src="stations.js?v=20261223a"></script>
+<script src="route.js?v=20261223a"></script>
+<script src="bus-route.js?v=20261223a"></script>
+<script src="draw.js?v=20261223a"></script>
+<script src="big.js?v=20261223a"></script>
+<script src="app.js?v=20261223a"></script>
+<script src="exit-pick.js?v=20261223a"></script>
 </body>
 </html>
