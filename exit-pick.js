@@ -63,5 +63,5 @@ document.addEventListener('click', e => {
   way.exit = b.dataset.ex; way.pickPlace = b.dataset.place;
   // 갈 때는 고른 곳 이름을 마지막 컷에 함께 적는다
   if (key === 'go') way.note = b.dataset.place;
-  save(); make();
+  save(); make(true);
 });

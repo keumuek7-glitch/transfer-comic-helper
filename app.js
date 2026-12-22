@@ -86,7 +86,7 @@ document.addEventListener('input', e => {
     if (f === 'exit') clearPick(state[key]);
     save();
     // 결과 위 출구 칸: 다 친 뒤 잠깐 멈추면 컷을 다시 그린다
-    if (t.dataset.remake) { clearTimeout(window._rm); window._rm = setTimeout(make, 900); }
+    if (t.dataset.remake) { clearTimeout(window._rm); window._rm = setTimeout(() => make(true), 900); }
   }
 });
 function clearPick(way) { if (way.pickPlace && way.note === way.pickPlace) way.note = ''; way.pickPlace = ''; }
@@ -453,7 +453,8 @@ async function make(stay) {
   try { await Promise.all(families.flatMap(f => ['900', '800', '700'].map(w => document.fonts.load(`${w} 40px "${f}"`, sample)))); } catch (e) { }
   if ($('#cut-total')) $('#cut-total').textContent = panelsMade.length;
   document.querySelectorAll('[data-remake]').forEach(inp => { if (inp !== document.activeElement) { const [k, f] = inp.dataset.top.split('.'); inp.value = state[k][f] || ''; } });
-  const box = $('#panels'); box.innerHTML = '';
+  // 그 자리에서 다시 그릴 때는 높이를 잡아 둬, 아래에 있는 출구 칸이 밀려 올라가지 않게 한다
+  const box = $('#panels'); box.style.minHeight = stay === true ? `${box.offsetHeight}px` : ''; box.innerHTML = '';
   const sections = [];
   for (const key of ['go', 'back']) {
     const list = panelsMade.map((p, k) => ({ p, k })).filter(x => x.p.way === key);
@@ -478,6 +479,7 @@ async function make(stay) {
     const last = way.legs[way.legs.length - 1];
     sections.push({ key, title: `${M(key === 'go' ? '갈 때' : '올 때')} · ${stBadge(bare(way.start), way.legs[0].line)} → ${last ? stBadge(bare(last.off), last.line) : ''}`, color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
   }
+  box.style.minHeight = '';
   // 세로 한 장 (웹툰처럼)
   // 갈 때·올 때를 각각 세로 한 장으로
   longImages = {};
