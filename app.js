@@ -6,28 +6,6 @@ let state = {
   back: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' },
 };
 
-// 사용자가 올린 예시 만화(수지구청↔영등포)에 적힌 안내를 그대로 옮긴 예시
-const EXAMPLE = {
-  go: {
-    start: '수지구청',
-    legs: [
-      { line: 'SB', busNo: '', dir: '강남·신사', off: '신논현', hint: '' },
-      { line: 'L9', busNo: '', dir: '사평·고속터미널·개화', off: '노량진', hint: '급행·보통 모두 OK · 급행은 동작 다음, 보통은 노들 다음 하차' },
-      { line: 'L1', busNo: '', dir: '신창·인천', off: '영등포', hint: '노량진 → 대방 → 신길 → 영등포' },
-    ],
-    place: '', exit: '', note: '',
-  },
-  back: {
-    start: '영등포',
-    legs: [
-      { line: 'L1', busNo: '', dir: '신길·의정부', off: '노량진', hint: '대방역 다음 노량진역 하차' },
-      { line: 'L9', busNo: '', dir: '노들·고속터미널·중앙보훈병원', off: '신논현', hint: '급행·보통 모두 OK · 급행은 고속터미널 다음, 보통은 사평 다음 하차' },
-      { line: 'SB', busNo: '', dir: '판교·광교', off: '수지구청', hint: '' },
-    ],
-    place: '집', exit: '', note: '',
-  },
-};
-
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -36,6 +14,8 @@ function load() {
     const fromHash = location.hash.startsWith('#r=') ? JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))) : null;
     const saved = fromHash || JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved && saved.go && saved.back) state = saved;
+    // 갈 곳을 직접 적는 칸을 없앴으므로, 예전에 적어 저장된 글은 지운다(목록에서 고른 곳만 남긴다)
+    if (state.go.note && state.go.note !== state.go.pickPlace) state.go.note = '';
   } catch (e) { /* 저장값이 깨졌으면 빈 값으로 */ }
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -74,7 +54,7 @@ function renderWay(key) {
         <input class="${leg.dir ? '' : 'need'}" data-way="${key}" data-i="${i}" data-f="dir" value="${esc(leg.dir)}" placeholder="${L.bus ? '예: 강남역 방면' : '예: 대방'}">
       </label>
       <label>내리는 ${L.bus ? '정류장' : '역'}
-        <input class="${leg.off ? '' : 'need'}" data-way="${key}" data-i="${i}" data-f="off" value="${esc(leg.off)}" placeholder="${L.bus ? '예: 수지구청' : '예: 노량진'}">
+        <input class="${leg.off ? '' : 'need'}" data-way="${key}" data-i="${i}" data-f="off" value="${esc(leg.off)}" placeholder="${L.bus ? '예: 잠실' : '예: 노량진'}">
       </label>
       ${L.bus ? '' : `<p class="auto-stops">${(() => { const s = stopsOf(way, i); return s ? `앱이 알려 주는 역: 탄 다음 역 <b>${esc(s.next)}</b>${s.prev && s.prev !== s.next ? ` · 내리기 직전 역 <b>${esc(s.prev)}</b>` : ''}` : '내리는 역을 넣으면 탄 다음 역과 내리기 직전 역을 앱이 찾아 넣어요.'; })()}</p>`}
       <label>도움말 (선택)
@@ -102,11 +82,19 @@ document.addEventListener('input', e => {
     const [key, f] = t.dataset.top.split('.');
     state[key][f] = t.value.trim();
     if (f === 'start') refreshBoardLabels(key);
+    // 출구를 직접 고치면 목록에서 골랐던 곳 이름은 맞지 않을 수 있어 지운다
+    if (f === 'exit') clearPick(state[key]);
     save();
     // 결과 위 출구 칸: 다 친 뒤 잠깐 멈추면 컷을 다시 그린다
     if (t.dataset.remake) { clearTimeout(window._rm); window._rm = setTimeout(make, 900); }
   }
 });
+function clearPick(way) { if (way.pickPlace && way.note === way.pickPlace) way.note = ''; way.pickPlace = ''; }
+// 내리는 역이 바뀌면 예전 역에서 고른 출구와 갈 곳은 버린다
+function dropOldExits() {
+  if (state.to !== $('#f-to').value) { clearPick(state.go); state.go.exit = ''; }
+  if (state.from !== $('#f-from').value) { clearPick(state.back); state.back.exit = ''; }
+}
 function refreshBoardLabels(key) {
   const way = state[key];
   document.querySelectorAll(`#${key}-legs .leg-title b`).forEach((b, i) => { b.textContent = boardOf(way, i) || (i === 0 ? '출발역' : `${i}번 구간에서 내린 역`); });
@@ -117,7 +105,6 @@ document.addEventListener('click', e => {
   if (act === 'add') { state[b.dataset.way].legs.push(blankLeg()); renderWay(b.dataset.way); save(); }
   if (act === 'del') { state[b.dataset.way].legs.splice(+b.dataset.i, 1); renderWay(b.dataset.way); save(); }
   if (act === 'reverse') reverseGo();
-  if (act === 'example') { $('#f-from').value = '수지구청'; $('#f-to').value = '영등포'; findRoute(); }
   if (act === 'clear') { if (confirmInline(b)) { state = { go: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' }, back: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' } }; $('#f-from').value = ''; $('#f-to').value = ''; renderForm(); save(); $('#result').hidden = true; } }
   if (act === 'make') make();
   if (act === 'find') findRoute();
@@ -654,9 +641,10 @@ async function findRoute() {
   if (a.id === b.id) { toast('출발역과 도착역이 같아요.'); return; }
   const go = ROUTER.find(a.id, b.id), back = ROUTER.find(b.id, a.id);
   if (!go || !back) { toast('두 역을 잇는 길을 찾지 못했어요. 아래에 직접 적어 주세요.'); return; }
+  dropOldExits();
   const firstName = (legs, i) => ROUTER.name(legs[0].stations[0], legs[0].line);
-  state.go = { start: firstName(go), legs: ROUTER.toLegs(go), place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
-  state.back = { start: firstName(back), legs: ROUTER.toLegs(back), place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
+  state.go = { start: firstName(go), legs: ROUTER.toLegs(go), place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
+  state.back = { start: firstName(back), legs: ROUTER.toLegs(back), place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary(go.length - 1, back.length - 1);
@@ -668,9 +656,10 @@ function findRouteBus() {
   if ((a.id && a.id === b.id) || (a.label === b.label)) { toast('출발과 도착이 같아요.'); return; }
   const go = BUS.find(a, b), back = BUS.find(b, a);
   if (!go || !back) { toast('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.'); return; }
+  dropOldExits();
   const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
-  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '' };
-  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '' };
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary();

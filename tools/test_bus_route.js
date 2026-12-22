@@ -6,7 +6,7 @@ const src=['lines.js','stations.js','route.js','bus-route.js'].map(f=>fs.readFil
 eval(src);
 (async()=>{
  let t=Date.now(); await BUS.load(); console.log('load ms',Date.now()-t);
- const cases=process.argv.slice(2).length?process.argv.slice(2):['수지구청|영등포','월계동진아교통|광화문','한양대|인천시청','망원|남부터미널','상계|여의도','부평|인천공항1터미널','성수|이태원','경남아너스빌|부평','시청|강남'];
+ const cases=process.argv.slice(2).length?process.argv.slice(2):['잠실|영등포','월계동진아교통|광화문','한양대|인천시청','망원|남부터미널','상계|여의도','부평|인천공항1터미널','성수|이태원','경남아너스빌|부평','시청|강남'];
  for(const c of cases){const [a,b]=c.split('|');const A=BUS.lookup(a),B=BUS.lookup(b);
   if(!A||!B||A.type==='ambiguous'||B.type==='ambiguous'){console.log(c,'lookup',JSON.stringify(A)?.slice(0,120),JSON.stringify(B)?.slice(0,120));continue}
   t=Date.now();const r=BUS.find(A,B);const ms=Date.now()-t;
