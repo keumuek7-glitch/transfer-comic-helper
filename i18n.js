@@ -42,6 +42,8 @@ function stationInfo(name, lineId) {
   const s = STATION_CODES[`${lineId}|${stationKey(name)}`];
   return s ? { code: s[0], roman: s[1], ja: s[2], zh: s[3] } : null;
 }
+// 일본어 한자 역명(일본어판 위키백과에서 확인한 역만). 검색과 후보에만 쓴다
+const kanjiName = (name, lineId) => (typeof STATION_KANJI === 'undefined' ? '' : STATION_KANJI[`${lineId}|${stationKey(name)}`] || '');
 // 문장 안에서는 역번호를 ⟦번호|노선⟧ 표시로 넣어 두고, 그릴 때 노선색 동그라미로 바꾼다
 function stBadge(name, lineId, lang = I18N.msg) {
   if (lang === 'ko') return name;
