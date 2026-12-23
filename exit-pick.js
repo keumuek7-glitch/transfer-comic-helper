@@ -42,6 +42,9 @@ function renderExitPick() {
       const w = info.work.has(ex) ? `<span class="pick-work">${T('공사 중일 수 있어요')}</span>` : '';
       return `<div class="pick-row"><span class="pick-ex">${T('{n}번 출구', { n: esc(ex) })}</span>${w}${places.map(p => `<span class="pick-place">${esc(p)}</span>`).join('')}</div>`;
     }).join('');
-    box.innerHTML = `<b class="pick-title">${T('{way} {x}역 출구 주변', { way: T(key === 'go' ? '갈 때' : '올 때'), x: esc(info.name) })}</b><div class="pick-list">${rows}</div>`;
+    // '갈 때·올 때'는 한 줄을 따로 쓰므로, 번역문에서 바로 뒤에 오는 구두점은 뺀다
+    const title = T('{way} {x}역 출구 주변', { way: `<span class="pick-way">${T(key === 'go' ? '갈 때' : '올 때')}</span>`, x: esc(info.name) })
+      .replace(/<\/span>\s*[:：,，、·-]\s*/, '</span>');
+    box.innerHTML = `<b class="pick-title">${title}</b><div class="pick-list">${rows}</div>`;
   }
 }
