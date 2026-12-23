@@ -496,8 +496,13 @@ function sceneOverview(ctx, d) {
     ctx.lineCap = 'round';
     ctx.strokeStyle = INK; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
     ctx.strokeStyle = stops[i].line.color; ctx.lineWidth = 24; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
-    badge(ctx, (a + b) / 2, y - 100, 60, stops[i].line);
+    // 한국어는 글자와 겹치지 않게 동그라미를 조금 작게, 노선 가까이에 둔다
+    const ko = I18N.msg === 'ko';
+    badge(ctx, (a + b) / 2, y - (ko ? 90 : 100), ko ? 52 : 60, stops[i].line);
   }
+  // 긴 이름이 없는 한국어 컷은 아래 글자를 조금 올려 사람 그림 자리를 남긴다
+  const under = I18N.msg === 'ko' && !stops.some(t => isLong(t.name.replace(/역$/, '')));
+  const up = under ? 18 : 0;
   stops.forEach((s, i) => {
     const x = lerp(x0, x1, i / (n - 1));
     circle(ctx, x, y, 26, '#fff', 5);
@@ -510,18 +515,17 @@ function sceneOverview(ctx, d) {
     if (isLong(nm)) {
       drawStack(ctx, [{ t: stBadge(nm, s.at), size: 70, color: '#222' }, ...(roman ? roman.split('\n').map(t => ({ t, size: 44, color: '#333' })) : [])], tx, y + 56, Math.max(sw, 400 - (stops.length - 2) * 100), 872 - (d.shift || 0) - (y + 56));
     } else {
-    fitText(ctx, stBadge(nm, s.at), tx, y + 100, sw, 90, '900');
+    fitText(ctx, stBadge(nm, s.at), tx, y + 100 - up, sw, 90, '900');
     if (roman) { ctx.fillStyle = '#333'; fitRoman(ctx, roman, tx, y + (two ? 172 : 182), sw, two ? 50 : 60); }
     }
     ctx.fillStyle = '#666';
     const tag = M(i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승'));
     // 외국어는 로마자 줄이 있어, 아래에 두면 사람 그림과 겹친다. 동그라미 위에 둔다
     // 긴 이름이 두 줄이면 한국어에서도 아래 글자와 겹치지 않게 위에 둔다
-    const under = I18N.msg === 'ko' && !stops.some(t => isLong(t.name.replace(/역$/, '')));
-    fitText(ctx, tag, x, y + (under ? 175 : -64), 200, under ? 56 : 44, '900');
+    fitText(ctx, tag, x, y + (under ? 175 - up : -64), 200, under ? 56 : 44, '900');
   });
   // 외국어는 로마자가 아래까지 차지해 작은 사람 그림을 넣지 않는다
-  if (I18N.msg === 'ko') { drawElder(ctx, 1040, 900, 0.48, -1); drawAttendant(ctx, 150, 900, 0.48, 1); }
+  if (I18N.msg === 'ko') { drawElder(ctx, 1040, 900 - up, 0.48, -1); drawAttendant(ctx, 150, 900 - up, 0.48, 1); }
 }
 
 /* ---------- 글자 ---------- */
@@ -600,7 +604,7 @@ function drawPanel(canvas, p) {
   const textBottom = top + headH + subH + hintH;
   // 글자가 길면 그림을 그만큼 아래로 내린다 (최대 130px)
   // 외국어 '한눈에' 컷은 노선 동그라미가 글자에 가리지 않게 더 내린다
-  const shift = fl && p.scene === 'overview' ? Math.min(230, Math.max(0, textBottom - 250)) : Math.min(150, Math.max(0, textBottom - 300));
+  const shift = fl && p.scene === 'overview' ? Math.min(230, Math.max(0, textBottom - 250)) : p.scene === 'overview' ? Math.min(170, Math.max(0, textBottom - 280)) : Math.min(150, Math.max(0, textBottom - 300));
 
   ctx.save();
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
