@@ -9,3 +9,4 @@
 - 버스 정류장과 출구 주변 시설 이름은 공식 외국어 표기가 없어 한글 그대로 둡니다.
 - 번역(`messages.js`)은 원어민 확인 전입니다.
 - 역번호·로마자: `station-codes.js` (원본 `data/i18n/`, 생성 `python3 tools/build_station_codes.py`, 서울 열린데이터광장 OA-15442)
+- 버스로 갈아탈 때의 출구 번호: `data/bus/stop-exits.json` (생성 `python3 tools/build_stop_exits.py`). 출구 위치는 © OpenStreetMap contributors, 이 파일과 `tools/source/subway-entrances-osm.json`은 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 서울과 바로 옆 지역 위주이고, 확실하지 않은 정류장은 번호 없이 예전 문장이 나옵니다.

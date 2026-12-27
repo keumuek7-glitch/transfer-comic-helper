@@ -61,6 +61,8 @@ const MESSAGES = {
   '{x}행은 타지 마세요': ['{x}行きには乗らないでください', 'Do not take trains bound for {x}', '请勿乘坐开往{x}的列车'],
   '일반열차만 타세요. 급행은 {x}에 서지 않아요.': ['各駅停車に乗ってください。急行は{x}に停まりません。', 'Take local trains only. Express trains skip {x}.', '请只坐普通车。快车不停{x}。'],
   '내려서 {x}까지 약 {m}m 걸어요': ['降りて{x}まで約{m}m歩きます', 'After getting off, walk about {m} m to {x}', '下车后步行约{m}米到{x}'],
+  '{x} {n}번 출구로 나가 {y} 정류장까지 약 {m}m 걸어요': ['{x}の{n}番出口を出て停留所「{y}」まで約{m}m歩きます', 'Take Exit {n} of {x} and walk about {m} m to stop "{y}"', '从{x}{n}号出口出去，步行约{m}米到“{y}”车站'],
+  '{x} {n}번 출구로 나가 {y} 정류장으로 가요': ['{x}の{n}番出口を出て停留所「{y}」へ行きます', 'Take Exit {n} of {x} and go to stop "{y}"', '从{x}{n}号出口出去，前往“{y}”车站'],
   '{x}에서 나와 {y} 정류장까지 약 {m}m 걸어요': ['{x}を出て停留所「{y}」まで約{m}m歩きます', 'Leave {x} and walk about {m} m to stop "{y}"', '出{x}后步行约{m}米到“{y}”车站'],
   '{x} 정류장에서 {y} 정류장까지 약 {m}m 걸어요': ['停留所「{x}」から「{y}」まで約{m}m歩きます', 'Walk about {m} m from stop "{x}" to stop "{y}"', '从“{x}”车站步行约{m}米到“{y}”车站'],
   '{x} 정류장까지 약 {m}m 걸어요': ['停留所「{x}」まで約{m}m歩きます', 'Walk about {m} m to stop "{x}"', '步行约{m}米到“{x}”车站'],
