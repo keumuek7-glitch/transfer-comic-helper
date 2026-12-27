@@ -534,8 +534,8 @@ function sceneSpot(ctx, d) {
   const { p: spots, b, x: xing, r: side } = d.spot, X0 = 22, X1 = W - 22;
   // 맨 위 한 줄: 정류장이 목적지와 길 어느 쪽인지. 자료로 확인된 곳만 (tools/build_stop_spots.py 규칙 4)
   const words = d.board
-    ? { m: '도로 한가운데 정류장이에요', a: '{x} 맞은편 정류장이에요', f: '{x} 바로 앞 정류장이에요', s: '{x} 쪽 정류장이에요' }
-    : { m: '횡단보도 건너면 {x}', a: '길 건너편에 {x}', f: '내리면 바로 앞에 {x}', s: '길 건너지 말고 {x}' };
+    ? { m: '도로 한가운데 정류장이에요', a: '{x} 맞은편 정류장이에요', x: '횡단보도 건너 정류장이에요', f: '{x} 바로 앞 정류장이에요', s: '{x} 쪽 정류장이에요' }
+    : { m: '횡단보도 건너면 {x}', a: '길 건너편에 {x}', x: '횡단보도 건너면 {x}', f: '내리면 바로 앞에 {x}', s: '내린 쪽에 {x}' };
   const note = side && M(words[side], { x: spots[0].name }), Y0 = d.mapTop + (note ? 86 : 0), Y1 = H - 54, FAR = 230;
   const pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
   // 보이는 범위: 정류장과 목적지. 아주 넓은 곳(대학교 등)은 정류장에서 230m 까지만

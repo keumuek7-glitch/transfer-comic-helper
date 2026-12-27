@@ -13,6 +13,8 @@ OSM 결과는 tools/fetch_stop_spots.js 를 브라우저에서 돌려 받는다 
 4. 길 어느 쪽인지(r)는 정류장 배치(stop-places.json)로 찻길 방향과 폭이 확인된 곳만 적는다.
    m = 길 가운데 정류장(횡단보도로만 나간다), a = 목적지가 온통 찻길 건너편, f = 온통 정류장 쪽이고 60m 안, s = 온통 정류장 쪽.
    목적지가 정류장 앞뒤 80m 밖이거나(길이 굽을 수 있다) 찻길 양쪽에 걸치면 적지 않는다.
+   배치가 없는 곳은 걷는 길로 본다: 목적지 바깥선에서 12m 안 인도까지 가는 가장 짧은 길이
+   확인된 횡단보도를 건너면 x, 횡단보도 없이 바로 이어지고 40m 안이면 f. 같은 방법을 배치가 있는 곳에 대 보아 맞는지 센다.
    길 가운데 정류장은 배치가 없어도 승강장이 횡단보도로만 이어지면 m 이다.
 결과: spots = [[종류, 바깥선 [위도, 경도, …] (1e5 배)]…], stops["지역+index"] = {p: [[이름, spot 번호]…], b: 둘레 길, x: 횡단보도} (정류장 0,0, [동, 북] m)
 """
@@ -23,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_exit_maps import Net, flat, line_near, median_no, seg_near, simplify, xy
 from build_stop_exits import ROOT, load
 
-AREA_M, POINT_M, ROAD_M, ROADS = 300, 250, 110, 12
+AREA_M, POINT_M, ROAD_M, ROADS = 300, 250, 90, 9
 
 
 def inside(p, ring):
@@ -34,12 +36,25 @@ def inside(p, ring):
     return hit
 
 
+def walk_side(o, d, q, net):
+    if d < 3:
+        return None
+    a, b = net.snaps(o, 15, False), net.snaps(q, 12, False)
+    got = [r for x in a[:1] for y in b[:3] for r in [net.route(x, y, 2.5 * d + 120)] if r]
+    if not got:
+        return None
+    m, _, runs = min(got, key=lambda r: r[0])
+    if runs:
+        return 'x' if all(net.verified(r) for r in runs) else None
+    return 'f' if d <= 40 and m <= 1.5 * d + 30 else None
+
+
 def side_of(place, by_no, o, d, q, ring, net, deck):
     if place and 'r' in place or by_no and any(n[1] in deck for n in net.snaps(o, 15, True)):
         # 목적지가 승강장과 같은 자리(광장 등)이면 말하지 않는다
         return 'm' if d > 5 else None
     if not place or by_no:
-        return None
+        return None if by_no or not net else walk_side(o, d, q, net)
     t = math.radians(place['h'])
     loc = lambda p: ((p[0] - o[0]) * math.sin(t) + (p[1] - o[1]) * math.cos(t), -(p[0] - o[0]) * math.cos(t) + (p[1] - o[1]) * math.sin(t))
     if abs(loc(q)[0]) > 80:
@@ -78,7 +93,7 @@ def main():
         p = xy(s[2] / 1e5, s[1] / 1e5)
         if median_no(s[3]):
             deck |= set([n[1] for n in net.snaps(p, 15, True) if net.island(n[1])][:1])
-    spots, no, out, why = [], {}, {}, Counter()
+    spots, no, out, why, check = [], {}, {}, Counter(), Counter()
     for sid, got in osm['match'].items():
         s = stops[sid[0]][int(sid[1:])]
         o = xy(s[2] / 1e5, s[1] / 1e5)
@@ -106,6 +121,11 @@ def main():
         if side:
             rec['r'] = side
         why['위치 관계 ' + (side or '모름')] += 1
+        if sid in places and side in ('a', 'f'):
+            other = walk_side(o, *rings[0][:2], net)
+            check[side, other] += 1
+            if (side, other) in (('a', 'f'), ('f', 'x')):  # 두 방법이 어긋나면 적지 않는다
+                del rec['r']
         roads, xing = [], []
         for i in net.grid.near(o, 4) | {i for q in ends for i in net.grid.near(q, 2)}:
             ln = net.line[i]
@@ -124,7 +144,7 @@ def main():
             'https://opendatacommons.org/licenses/odbl/1-0/ · 길: 서울특별시 열린데이터광장 OA-21208·OA-21209·OA-23081')
     with open(os.path.join(ROOT, 'data/bus/stop-spots.json'), 'w', encoding='utf-8') as f:
         json.dump({'note': note, 'spots': spots, 'stops': out}, f, ensure_ascii=False, separators=(',', ':'))
-    print(dict(why.most_common()), '자리', len(spots))
+    print(dict(why.most_common()), '자리', len(spots), '\n두 방법 비교 (배치, 걷는 길):', dict(check))
 
 
 if __name__ == '__main__':

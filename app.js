@@ -229,7 +229,7 @@ const walkScene = m => (m ? { ...m, scene: 'walk', line: LINE_BY_ID[m.lineId] } 
 function offScene(way, legs, i) {
   const next = legs[i + 1], back = next ? next.walkMap : way.walkEndMap;
   if (back) return walkScene(back);
-  return !next && !way.walkEndM && legs[i].offSpot ? { scene: 'spot', spot: legs[i].offSpot } : {};
+  return !next && legs[i].offSpot ? { scene: 'spot', spot: legs[i].offSpot } : {};
 }
 function legSteps(way, legs, i) {
   const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
