@@ -388,6 +388,8 @@
     if (parts.length < 2) return n || '';
     return parts.find(x => /역(\d+번\s*출구|입구)?$/.test(x)) || parts[0];
   }
+  // 약도 길 [x, y, x, y, ...]의 길이
+  const pathLen = p => { let d = 0; for (let i = 2; i < p.length; i += 2) d += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return d; };
   // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
   function toApp(res, startLabel) {
     const legs = [], L = res.legs;
@@ -421,15 +423,17 @@
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
       if (walkBefore && walkBefore.map) {
         // 약도가 있으면 실제 걷는 길로 잰 거리와 출구를 쓴다 (직선거리보다 정확)
-        const w = walkBefore.map, [a, b] = w.e.map(e => e[0]);
-        walkBefore.exit = b ? [a, w.m, b] : [a, w.m];
+        // 비슷한 출구가 둘이면 큰길을 덜 건너고 걷는 길이 짧은 하나만 (사용자 요청 12-27 "출구 번호 한 개만")
+        const w = walkBefore.map, best = w.e.reduce((a, b) => (b[2].length - a[2].length || pathLen(b[1]) - pathLen(a[1])) < 0 ? b : a);
+        walkBefore.exit = [best[0], w.m];
         leg.walkM = w.m;
-        leg.map = { ...w, station: walkBefore.station, others: l.others || [] };
+        leg.map = { ...w, e: [best], station: walkBefore.station, others: l.others || [] };
       }
       if (walkBefore && walkBefore.exit) {
         // 몇 번 출구로 나갈지 아는 곳: 거리는 출구에서 정류장까지. 모르거나 바로 앞(20m 안)이면 거리를 말하지 않는다
-        const [no, m, no2] = walkBefore.exit;
-        leg.walkIn = `${stName(walkBefore.station)} ${no}번${no2 ? `이나 ${no2}번` : ''} 출구로 나가 ${l.board} 정류장${m >= 20 ? `까지 약 ${m}m 걸어요` : '으로 가요'}`;
+        // 자료에 비슷하게 가까운 둘째 출구가 있어도(직선거리 차이 10m 안) 앞의 것 하나만 알린다
+        const [no, m] = walkBefore.exit;
+        leg.walkIn = `${stName(walkBefore.station)} ${no}번 출구로 나가 ${l.board} 정류장${m >= 20 ? `까지 약 ${m}m 걸어요` : '으로 가요'}`;
       } else if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
         ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;

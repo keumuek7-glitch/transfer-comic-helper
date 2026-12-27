@@ -50,13 +50,11 @@ const MESSAGES = {
   '{x}에서': ['{x}で', 'At {x}', '在{x}'], '타요': ['乗ります', 'Get on', '上车'], '갈아타요': ['乗り換えます', 'Change', '换乘'],
   '다음 정류장': ['次の停留所', 'Next stop', '下一站'], '내려요': ['降ります', 'Get off', '下车'],
   '급행 말고 일반열차': ['急行ではなく各駅停車', 'Local train, not express', '坐普通车，不坐快车'], '도착!': ['到着！', 'Arrived!', '到达！'],
-  '출발': ['出発', 'Start', '出发'], '도착': ['到着', 'Arrive', '到达'], '환승': ['乗り換え', 'Transfer', '换乘'],
   '환승 만화 도우미': ['乗り換えまんがガイド', 'Transfer Comic Helper', '换乘漫画助手'],
   // 경로 안내 문장
   '{x}행은 타지 마세요': ['{x}行きには乗らないでください', 'Do not take trains bound for {x}', '请勿乘坐开往{x}的列车'],
   '일반열차만 타세요. 급행은 {x}에 서지 않아요.': ['各駅停車に乗ってください。急行は{x}に停まりません。', 'Take local trains only. Express trains skip {x}.', '请只坐普通车。快车不停{x}。'],
   '내려서 {x}까지 약 {m}m 걸어요': ['降りて{x}まで約{m}m歩きます', 'After getting off, walk about {m} m to {x}', '下车后步行约{m}米到{x}'],
-  '{a}번이나 {b}': ['{a}番または{b}', '{a} or {b}', '{a}号或{b}'],
   '{x} {n}번 출구로 나가 {y} 정류장까지 약 {m}m 걸어요': ['{x}の{n}番出口を出て停留所「{y}」まで約{m}m歩きます', 'Take Exit {n} of {x} and walk about {m} m to stop "{y}"', '从{x}{n}号出口出去，步行约{m}米到“{y}”车站'],
   '{x} {n}번 출구로 나가 {y} 정류장으로 가요': ['{x}の{n}番出口を出て停留所「{y}」へ行きます', 'Take Exit {n} of {x} and go to stop "{y}"', '从{x}{n}号出口出去，前往“{y}”车站'],
   '{x}에서 나와 {y} 정류장까지 약 {m}m 걸어요': ['{x}を出て停留所「{y}」まで約{m}m歩きます', 'Leave {x} and walk about {m} m to stop "{y}"', '出{x}后步行约{m}米到“{y}”车站'],
@@ -129,6 +127,8 @@ const MESSAGES = {
   "그림 파일도 '다운로드' 폴더에 내려받았어요. 문자는 휴대폰에서 이 사이트를 열어 보내세요.": ['画像は「ダウンロード」フォルダーにも保存しました。SMSはスマホでこのサイトを開いて送ってください。', 'The picture is also in Downloads. To send text messages, open this site on your phone.', '图片也已保存到“下载”文件夹。短信请在手机上打开本网站发送。'],
   '문자는 휴대폰에서 이 사이트를 열어 보내세요.': ['SMSはスマホでこのサイトを開いて送ってください。', 'To send text messages, open this site on your phone.', '短信请在手机上打开本网站发送。'],
   '{x}역은 출구 주변 자료가 없어요.': ['{x}駅は出口周辺のデータがありません。', 'No exit data for {x}.', '{x}站没有出口周边数据。'],
+  '출구를 누르면 그 번호 하나만 만화와 문자에 들어가요. 주변 안내는 보내는 분이 보는 참고용이에요.': ['出口を押すと、その番号だけがまんがとSMSに入ります。周辺案内は送る人が見る参考用です。', 'Tap an exit to put only that number in the comic and text. The places nearby are for you, the sender, only.', '点按出口后，漫画和短信中只会加入该出口号。周边信息仅供发送人参考。'],
+  '✓ 고른 출구': ['✓ 選んだ出口', '✓ Chosen exit', '✓ 已选出口'],
   '공사 중일 수 있어요': ['工事中の可能性があります', 'May be under construction', '可能在施工'],
   '{way} {x}역 출구 주변': ['{way}：{x}駅の出口周辺（施設名は韓国語）', '{way}: near the exits of {x} (names in Korean)', '{way}：{x}站出口周边（名称为韩文）'],
 };

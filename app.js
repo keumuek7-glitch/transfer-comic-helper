@@ -219,7 +219,7 @@ function legSteps(way, legs, i) {
   const add = (lines, p) => out.push({ lines, line: L, busNo: leg.busNo, ...p });
   const place = n => (L.bus ? shortStopOf(n) : ko ? withYeok(n, L) : stFull(bare(n), L.id));
   const prevOff = i ? legs[i - 1].off : '', board = leg.board || prevOff || way.start;
-  const exit = /^(.+?) ([\d-]+)번(?:이나 ([\d-]+)번)? 출구로 나가 /.exec(leg.walkIn || '');
+  const exit = /^(.+?) ([\d-]+)번 출구로 나가 /.exec(leg.walkIn || '');
   const leave = /^(.+?)에서 나와 /.exec(leg.walkIn || '');
   const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
   const rideText = M(i ? '{x} 갈아타요' : '{x} 타요', { x: ride });
@@ -227,9 +227,8 @@ function legSteps(way, legs, i) {
   if (L.bus) {
     // 나갈 출구 → 정류장(약도) → 버스 번호
     if (exit) {
-      const [, st, a, b] = exit;
-      const no = M('{n}번 출구', { n: !b ? a : ko ? `${a}번이나 ${b}` : exitNos(`${a}번이나 ${b}`, I18N.msg) });
-      add(fitText12(b ? [no, `${a}·${b}번 출구`] : [`${st} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: b ? `${M('{n}번', { n: a })} · ${M('{n}번', { n: b })}` : M('{n}번 출구', { n: a }) });
+      const no = M('{n}번 출구', { n: exit[2] });
+      add(fitText12([`${exit[1]} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: no });
     } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
     if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars } : { scene: 'bus', station: at, noBus: true });
     add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, c: L.text });
@@ -250,20 +249,15 @@ function legSteps(way, legs, i) {
   add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), c: RED });
   return out;
 }
-// 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다
+// 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.
+// 전체를 요약하는 첫 컷은 없다. 바로 할 일부터 시작한다 (사용자 요청 12-27)
 function buildSteps(way, key) {
   const legs = way.legs.filter(l => l.off);
   if (!legs.length || !way.start) return [];
   const ko = I18N.msg === 'ko', last = legs[legs.length - 1], L = LINE_BY_ID[last.line];
-  const dest = L.bus ? shortStopOf(last.off) : ko ? withYeok(last.off, L) : stFull(bare(last.off), last.line);
-  const name = M(key === 'go' ? '갈 때' : '올 때');
   const groups = legs.map((l, i) => legSteps(way, legs, i));
-  // at: 역번호를 찾을 노선(다음이 버스면 타고 온 지하철 노선)
-  const stops = [{ name: shortStopOf(way.start), line: LINE_BY_ID[legs[0].line], at: legs[0].line },
-    ...legs.map((l, i) => ({ name: LINE_BY_ID[l.line].bus ? shortStopOf(l.off) : l.off, line: LINE_BY_ID[(legs[i + 1] || l).line], at: legs[i + 1] && !LINE_BY_ID[legs[i + 1].line].bus ? legs[i + 1].line : l.line }))];
-  groups[0].unshift({ lines: [textFits(`${name} ${dest}`) ? `${name} ${dest}` : name], scene: 'overview', stops });
   const end = groups[groups.length - 1];
-  if (way.exit) {
+  if (way.exit && !L.bus) { // 보내는 사람이 출구 목록에서 고른 번호 하나. 주변 시설 이름은 보내지 않는다
     const no = M('{n}번 출구', { n: way.exit.replace(/번\s*출구$|번$/, '') });
     end.push({ lines: [M('{x}로 나가요', { x: no })], scene: 'exit', line: L, exitLabel: no, c: RED, home: key === 'back' });
   }
@@ -309,6 +303,7 @@ async function bigShareNext(key) {
 }
 // 만화·문자 모두 왕복 컷을 한 번에 한 컷씩 차례로 보낸다
 let seqIdx = { comic: 0, text: 0 };
+let textsGo = 0; // 문자 중 갈 때 것의 수
 let textsMade = [], textsAll = ''; // 문자 한 통씩 / 한꺼번에(같은 글을 한 줄에 하나씩)
 const seqCount = kind => (kind === 'text' ? textsMade : panelsMade).length;
 function seqLabel(kind) {
@@ -316,6 +311,8 @@ function seqLabel(kind) {
   const n = seqCount(kind), i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
   if (!n) { b.textContent = T(`${w} 한 컷씩 보내기`); return; }
   b.textContent = i >= n ? (I18N.ui === 'ko' ? `${w} ` : '') + T('{n}컷 다 보냈어요 (다시 보내려면 누르기)', { n }) : i === 0 ? T(`${w} 한 컷씩 보내기 ({i}/{n})`, { i: 1, n }) : T(`${w} 다음 컷 보내기 ({i}/{n})`, { i: i + 1, n });
+  // 어느 방향 것을 보낼 차례인지 보내는 사람에게 알린다
+  if (i < n) b.textContent += ` · ${T((kind === 'text' ? i < textsGo : panelsMade[i].way === 'go') ? '갈 때' : '올 때')}`;
   b.classList.toggle('done', i >= n);
 }
 async function sendText(text, pcMsg) {
@@ -373,7 +370,8 @@ async function make(stay) {
   FONT = canvasFont();
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
   const texts = [buildTexts(state.go, 'go'), buildTexts(state.back, 'back')];
-  textsMade = texts.flatMap(t => t.each); textsAll = texts.map(t => t.all).filter(Boolean).join('\n\n');
+  textsMade = texts.flatMap(t => t.each); textsAll = texts.map(t => t.all).filter(Boolean).join(`\n\n${M('올 때')}\n`); // 돌아오는 길이 시작되는 자리만 표시
+  textsGo = texts[0].each.length;
   // 웹 글꼴은 글자 묶음별로 나눠 내려오므로, 만화에 실제로 쓰는 글자를 모두 넘겨 미리 받는다
   const sample = JSON.stringify(panelsMade) + Object.keys(MESSAGES).map(k => M(k)).join('');
   const families = [...new Set(['Noto Sans KR', FONT.split('"')[1]])];
@@ -401,9 +399,7 @@ async function make(stay) {
       sec.appendChild(card);
     }
     box.appendChild(sec);
-    const way = state[key];
-    const last = way.legs[way.legs.length - 1];
-    sections.push({ key, title: `${M(key === 'go' ? '갈 때' : '올 때')} · ${stBadge(bare(way.start), way.legs[0].line)} → ${last ? stBadge(bare(last.off), last.line) : ''}`, color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
+    sections.push({ key, title: key === 'go' ? '' : M('올 때'), color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
   }
   box.style.minHeight = '';
   // 세로 한 장 (웹툰처럼)
