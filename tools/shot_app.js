@@ -24,7 +24,6 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const info = await pg.evaluate(() => ({ sum: document.querySelector('#summary').innerText, n: document.querySelectorAll('#panels img').length }));
     console.log('==', pair, info.n, 'cuts\n' + info.sum);
     let k = 0; for (const im of await pg.$$('#panels img')) { await im.screenshot({ path: `${process.env.SHOTS || '/tmp'}/${n}_${k++}.png` }); }
-    k = 0; for (const im of await pg.$$('#big-preview img')) { await im.screenshot({ path: `${process.env.SHOTS || '/tmp'}/${n}_big${k++}.png` }); }
     const texts = await pg.evaluate(() => (typeof panelsMade !== 'undefined' ? [...textsMade, `== 한꺼번에\n${textsAll}`] : []));
     console.log(texts.join('\n---\n'));
   }
