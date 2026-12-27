@@ -429,6 +429,7 @@ function sceneExit(ctx, d) {
 // 정류장의 실제 배치 그림. 자료: data/bus/stop-places.json (앞 = 버스가 가는 쪽, 왼 = 그 왼쪽, m)
 // 정류장 뒤 높은 곳에서 찻길을 따라 본 모습이다. 멀수록 줄여 그리므로 거리는 대강이고, 앞뒤 차례와 길 어느 쪽인지는 자료 그대로다.
 // 확인되지 않은 것(건물, 차로 수, 신호등)은 그리지 않는다.
+const BUS_LANE = '#a8675d', BUS_LINE = '#2f7bff';
 function sceneStopPlace(ctx, d) {
   const p = d.place, line = d.line, mid = !!p.r;
   const near = a => a.length ? Math.min(...a.map(Math.abs)) : 1e9;
@@ -460,7 +461,8 @@ function sceneStopPlace(ctx, d) {
   const dashes = l => { for (let z = ZN; z < 34; z *= 1.2) strip(z, z * 1.1, l - 0.07, l + 0.07, '#ffffff'); };
   const centre = l => [-0.14, 0.14].forEach(v => strip(ZN, 40, l + v - 0.06, l + v + 0.06, '#ffc400'));
   const lanesOf = (l1, l2) => { const n = Math.max(1, Math.round(Math.abs(l2 - l1) / 2.6)); for (let i = 1; i < n; i++) dashes(lerp(l1, l2, i / n)); };
-  if (mid) { const c = Math.min(C + 3.4, (C + L) / 2); centre(c); lanesOf(c, L); lanesOf(-IS, R); }
+  if (mid) { // 버스전용차로: 붉은 바닥과 파란 두 줄
+    const c = Math.min(C + 3.4, (C + L) / 2); strip(ZN, ZF, C + 0.02, c, BUS_LANE); [0.2, 0.48].forEach(v => strip(ZN, 40, C + v - 0.07, C + v + 0.07, BUS_LINE)); centre(c); lanesOf(c, L); lanesOf(-IS, R); }
   else if (p.l >= 9) { centre((C + L) / 2); }
   // 옆길: 정류장 쪽 인도를 가로지르는 찻길과 횡단보도
   for (let i = 0; i < (p.s || []).length; i += 2) {
@@ -602,7 +604,7 @@ function sceneRoute(ctx, d, { ways, xing = [], goal, mid, away, note }) {
   const end = lines.length ? lines[0].p[lines[0].p.length - 1] : loc(far);
   const box = [[-9, -5], [9, 5], ...lines.flatMap(w => w.p), end, ...(goal ? [[end[0], end[1] + (road && lines.length ? 1 : 14)]] : [])];
   if (road && (isle || lines.some(w => w.cross.length))) box.push([0, Math.max(road[0], -24)], [0, Math.min(road[1], 24)]);
-  if (isle) { const near = bars.reduce((a, b) => (a === null || Math.abs(b) < Math.abs(a) ? b : a), null); box.push([near !== null && near > 0 ? -24 : 24, 0]); } // 승강장이 보이게
+  if (isle) { const near = bars.reduce((a, b) => (a === null || Math.abs(b) < Math.abs(a) ? b : a), null); box.push([near !== null && near > 0 ? -40 : 40, 0]); } // 승강장이 보이게
   else if (road && q) box.push([0, up * 11]); // 버스가 설 자리
   const lo = [0, 1].map(i => Math.min(...box.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...box.map(p => p[i])));
   const px = 120, pt = goal ? 172 : 130, pb = 60, k = Math.min(20, (X1 - X0 - px * 2) / (hi[0] - lo[0]), (Y1 - Y0 - pt - pb) / (hi[1] - lo[1]));
@@ -636,8 +638,10 @@ function sceneRoute(ctx, d, { ways, xing = [], goal, mid, away, note }) {
     const split = (l1, l2, s) => { const n = Math.max(1, Math.round(Math.abs(l2 - l1) * ky / 72)), h = (l2 - l1) / n; for (let i = 0; i < n; i++) { if (i) line(l1 + h * i, '#ffffff', 6, true); if (Math.abs(h) * ky > 62) lanes.push([l1 + h * (i + 0.5), s]); } };
     const mid2 = l => [-7, 7].forEach(v => line(l + v / ky, '#ffc400', 7));
     if (isle) for (const s of [1, -1]) {
-      const edge = s > 0 ? road[1] : road[0], bus = s === side ? s * (isleH + Math.min(116 / ky, (Math.abs(edge) - isleH) * 0.66)) : 0;
-      if (bus) { mid2(bus); busLane = (Math.abs(bus) - isleH) * ky; }
+      const edge = s > 0 ? road[1] : road[0], bus = s === side ? s * (isleH + Math.min(128 / ky, (Math.abs(edge) - isleH) * 0.68)) : 0;
+      if (bus) { // 버스전용차로: 붉은 바닥과 파란 두 줄 (서울시 중앙버스전용차로의 실제 색)
+        band(a1, a2, s * isleH, bus, fade(BUS_LANE)); [9, 21].forEach(v => line(s * (isleH + v / ky), BUS_LINE, 7));
+        mid2(bus); busLane = (Math.abs(bus) - isleH) * ky; }
       split(bus || s * isleH, edge, s);
     } else if (road[1] - road[0] >= 9) { const m = (road[0] + road[1]) / 2; mid2(m); busLane = (road[1] - road[0]) / 2 * ky; for (const e of road) { const n = Math.max(1, Math.floor(Math.abs(e - m) * ky / 100)); for (let i = 1; i < n; i++) line(m + (e - m) * i / n, '#ffffff', 6, true); } }
     if (half) { const y1 = at([0, half > 0 ? road[0] : road[1]])[1], y2 = at([0, half > 0 ? road[0] + 70 / ky : road[1] - 70 / ky])[1], g = ctx.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, '#efe8d8'); g.addColorStop(1, '#efe8d800'); ctx.fillStyle = g; ctx.fillRect(xa, Math.min(y1, y2) - 1, xb - xa, Math.abs(y2 - y1) + 2); }
@@ -679,7 +683,7 @@ function sceneRoute(ctx, d, { ways, xing = [], goal, mid, away, note }) {
   const [sx, sy] = at([0, 0]), boxes = [], soft = []; // soft: 가려도 되는 것
   // 버스: 정류장 앞 찻길에, 가는 쪽을 보게
   if (road && q && d.busNo) {
-    const h = Math.max(74, Math.min(92, busLane - 22)), w = h * 2.06, dir = up, l = up * (Math.max(isle ? isleH : 1.5, 1.5) + (h / 2 + 8) / ky), y = at([0, l])[1];
+    const h = Math.max(74, Math.min(92, busLane - (isle ? 34 : 22))), w = h * 2.06, dir = up, l = up * (Math.max(isle ? isleH : 1.5, 1.5) + (h / 2 + (isle ? 20 : 8)) / ky), y = at([0, l])[1];
     const room = Math.abs(at([0, up > 0 ? road[1] : road[0]])[1] - y) + 16 >= h / 2;
     const x = [0, -60, 60, -130, 130, -200, 200, -270, 270].map(v => sx + v).find(x => x - w / 2 > Math.max(X0 + 10, at([a1 + 6, 0])[0]) && x + w / 2 < Math.min(X1 - 10, at([a2 - 6, 0])[0]) && !busy.some(b => b[0] < x + w / 2 + 8 && x - w / 2 - 8 < b[2]) && !trace.some(p => Math.abs(p[0] - x) < w / 2 + 14 && Math.abs(p[1] - y) < h / 2 + 14));
     if (room && x && (road[1] - road[0]) * ky > h + 6) { routeBus(ctx, x, y, w, h, dir, d); boxes.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]); }
