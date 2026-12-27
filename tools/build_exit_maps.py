@@ -19,7 +19,9 @@
    (직선으로는 가까워도 길 건너편인 출구를 피한다). 정류장 이름에 출구 번호가 적힌 곳은 바꾸지 않는다.
    가까운 출구가 위 검사에서 떨어지면, 검사를 통과하고 직선거리 + 100m 안에 걸어가는 출구를 쓴다.
    두 출구 중 하나가 60m 넘게 못하거나 더 많이 건너면 나은 쪽만 남긴다.
-결과: maps["역키|지역+정류장 index"] = {m: 걷는 m, e: [[출구, 길, 횡단보도들]], i: 길 가운데 정류장이면 1, t: 그쪽 역, b: 둘레 길}
+8. 갈 때와 올 때 같은 출구 (사용자 요청 12-27): 같은 역의 다른 정류장과 출구를 맞출 때 쓸 출구를 o 에 더 둔다.
+   검사를 모두 통과하고, 두 정류장을 합쳐 횡단보도를 더 건너지 않고 SAME_M 넘게 더 걷지 않는 것만 (앱의 sameExit 와 같은 규칙).
+결과: maps["역키|지역+정류장 index"] = {m: 걷는 m, e: [[출구, 길, 횡단보도들]], o: 맞출 때만 쓰는 출구들(e와 같은 꼴), i: 길 가운데 정류장이면 1, t: 그쪽 역, b: 둘레 길}
 길은 정류장을 0,0으로 한 m 단위 [동, 북, 동, 북, …].
 """
 import csv, glob, heapq, json, math, os, re, sys
@@ -29,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_stop_exits import ROOT, load, named_exit, norm
 
 EXIT_SNAP, STOP_SNAP, ALT_M, ALT_DIFF, XING_CHECK, MIN_M, ISLAND_M = 20, 15, 6, 40, 15, 50, 400
+SAME_M = 150  # 갈 때와 올 때를 합쳐 이만큼까지는 더 걸어도 같은 출구로
 BAD_FLAGS = ('지하철네트워크', '교량', '터널', '육교')
 KX, KY = 88200, 111000
 
@@ -236,6 +239,25 @@ def flat(line, o, tol=2):
     return [round(v) for p in simplify(line, tol) for v in (p[0] - o[0], p[1] - o[1])]
 
 
+
+def same_exits(cand, chosen, fixed):
+    """한 역의 정류장마다, 다른 정류장과 같은 출구를 쓰려고 더 둘 출구 번호. cand: 정류장 -> {출구: (걷는 m, 횡단보도 수)},
+    chosen: 정류장 -> 지금 고른 출구들, fixed: 약도 없이 번호만 있는 정류장의 출구 번호들"""
+    best = {s: min((cand[s][n] for n in ns), key=lambda c: (c[1], c[0])) for s, ns in chosen.items()}
+    extra = lambda s, n: (cand[s][n][1] - best[s][1], cand[s][n][0] - best[s][0])
+    fits = lambda x, m: x <= 0 and m <= SAME_M
+    more = {s: {n for n in fixed if n in cand[s] and fits(*extra(s, n))} for s in cand}
+    for a in cand:
+        for b in cand:
+            if a >= b:
+                continue
+            ok = [(x, m, n) for n in cand[a].keys() & cand[b].keys() for x, m in [map(sum, zip(extra(a, n), extra(b, n)))] if fits(x, m)]
+            if ok:
+                n = min(ok)[2]
+                more[a].add(n); more[b].add(n)
+    return {s: sorted(ns - set(chosen[s])) for s, ns in more.items()}
+
+
 def main():
     net = Net(sys.argv[1])
     osm = load('tools/source/subway-entrances-osm.json')['e']
@@ -255,6 +277,7 @@ def main():
         else:
             listed[norm(k.split('|')[1])] |= {e[0] for e in v}
     cost = lambda g: g[1][0] + 60 * len(g[1][2])
+    verified = defaultdict(dict)
     out, why, swapped, single, rescued = {}, Counter(), 0, 0, 0
     for key, v in exits.items():
         for sid, (no, _, *no2) in v.items():
@@ -309,9 +332,9 @@ def main():
             m = max(g[1][0] for g in got)
             if m < MIN_M and not any(g[1][2] for g in got):
                 why['가까워서 필요 없음'] += 1; continue
-            rec = {'m': round(m / 10) * 10, 'e': []}
-            for n, (a, r, _) in zip(nos, got):
-                rec['e'].append([n, flat([a, *r[1]], o), [flat(x, o) for x in r[2]]])
+            rec = {'m': round(m / 10) * 10}
+            line = lambda n, g: [n, flat([g[0], *g[1][1]], o), [flat(x, o) for x in g[1][2]]]
+            rec['e'] = [line(n, g) for n, g in zip(nos, got)]
             mid, by_no = net.island(got[0][2]) and all(g[1][2] for g in got), median_no(s[3])
             if by_no and not all(g[1][2] for g in got):
                 why['번호는 길 가운데인데 건너지 않음'] += 1; continue
@@ -323,13 +346,22 @@ def main():
             near = {i for g in got for p in g[1][1] for i in net.grid.near(p) if line_near(p, net.line[i])[0] < 30 and i not in net.cross}
             rec['b'] = [flat(net.line[i], o, 4) for i in sorted(near)]
             out[f'{key}|{sid}'] = rec
+            every = dict(zip(nos, got))
+            if not named_exit(s[0], norm(key)):
+                every.update((n, g) for n, g in others.items() if g[1][2] or 'i' not in rec)
+            verified[key][sid] = {n: (g[1][0], len(g[1][2]), line(n, g)) for n, g in every.items()}
             why['약도'] += 1
+    for key, cand in verified.items():
+        fixed = {n for sid, (no, _, *no2) in exits[key].items() if sid not in cand for n in (no, *no2)}
+        for sid, ns in same_exits(cand, {sid: [e[0] for e in out[f'{key}|{sid}']['e']] for sid in cand}, fixed).items():
+            if ns:
+                out[f'{key}|{sid}']['o'] = [cand[sid][n][2] for n in ns]
     note = ('출구→정류장 약도. tools/build_exit_maps.py. 서울특별시 열린데이터광장 OA-21208·OA-21209·OA-23081, '
             'exits (c) OpenStreetMap contributors, ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/')
     with open(os.path.join(ROOT, 'data/bus/exit-maps.json'), 'w', encoding='utf-8') as f:
         json.dump({'note': note, 'maps': out}, f, ensure_ascii=False, separators=(',', ':'))
     print(dict(why.most_common()), '역', len({k.split('|')[0] for k in out}), '횡단보도 건넘', sum(any(e[2] for e in r['e']) for r in out.values()),
-          '길 가운데', sum('i' in r for r in out.values()), '방향 역', sum('t' in r for r in out.values()), '출구 바꿈', swapped, '두 출구 중 하나만', single, '확인되는 다른 출구로', rescued)
+          '길 가운데', sum('i' in r for r in out.values()), '방향 역', sum('t' in r for r in out.values()), '출구 바꿈', swapped, '두 출구 중 하나만', single, '확인되는 다른 출구로', rescued, '맞출 때 쓸 출구', sum(len(r.get('o', ())) for r in out.values()))
 
 
 if __name__ == '__main__':
