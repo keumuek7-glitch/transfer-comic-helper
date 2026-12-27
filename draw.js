@@ -921,6 +921,19 @@ function drawRunsLines(ctx, layout, x, y, weight) {
 }
 
 
+// 타기 전에 기사님께 물어볼 말을 컷 맨 아래에 말풍선으로. ask: { to: '기사님께', say: '○○ 가요?' }
+function askBubble(ctx, ask) {
+  const h = 116, y = H - 60 - h, maxW = W - 100;
+  const say = `“${ask.say}”`, small = 46;
+  ctx.font = `900 ${small}px ${FONT}`; const tw = ctx.measureText(ask.to).width;
+  let size = 88, sw;
+  do { size -= 4; ctx.font = `900 ${size}px ${FONT}`; sw = ctx.measureText(say).width; } while (size > 44 && tw + sw + 100 > maxW);
+  const w = Math.min(maxW, tw + sw + 100), x = (W - w) / 2, mid = y + h / 2 + 4;
+  rr(ctx, x, y, w, h, 40); ctx.fillStyle = '#fff7c9'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#1b1b1b'; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1b1b1b';
+  ctx.font = `900 ${small}px ${FONT}`; ctx.fillText(ask.to, x + 38, mid);
+  ctx.font = `900 ${size}px ${FONT}`; ctx.fillText(say, x + 38 + tw + 20, mid, w - tw - 96);
+}
 function drawPanel(canvas, p) {
   const ctx = canvas.getContext('2d');
   canvas.width = W; canvas.height = H;
@@ -965,6 +978,7 @@ function drawPanel(canvas, p) {
   ctx.fillStyle = '#1b1b1b'; ctx.fillText(String(p.num), 98, top + 52);
   drawRunsLines(ctx, head, 60 + numW + 6, top - 4, '900');
   ctx.restore();
+  if (p.ask) askBubble(ctx, p.ask);
   rr(ctx, 16, 16, W - 32, H - 32, 46); ctx.lineWidth = 10; ctx.strokeStyle = '#1b1b1b'; ctx.stroke();
 }
 

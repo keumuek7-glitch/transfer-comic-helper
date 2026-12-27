@@ -275,7 +275,7 @@ function legSteps(way, legs, i) {
     // 첫 정류장이 병원 등의 앞이면 거기서 나오는 길도 약도로 확인된다 (spot.w)
     const out1 = !i && !leg.map && leg.spot && leg.spot.w, from1 = out1 && { e: [['', [], out1[1]]], i: leg.spot.r === 'm' };
     if (!i || board !== prevOff) add(from1 ? walkStopText(at, from1, { r: from1.i }, at) : walkStopText(at, leg.map, leg.place, leg.map && leg.map.station), leg.map ? { scene: 'walk', map: leg.map, place: leg.place } : !i && leg.spot ? { scene: 'spot', board: true, spot: leg.spot, place: leg.place } : { scene: 'bus', station: at, noBus: true, place: leg.place });
-    add(rideText, { scene: 'bus', station: at, onBus: sign, place: leg.place, c: L.text });
+    add(rideText, { scene: 'bus', station: at, onBus: sign, place: leg.place, c: L.text, ask: askDriver(leg) });
   } else {
     if (/^내려서 /.test(leg.walkIn || '') && !(i && walkAfter(way, legs, i - 1))) add(walkText(place(board), leg.walkMap && leg.walkMap.map), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     else if (!i && way.walkStartM) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true });
@@ -300,6 +300,11 @@ function legSteps(way, legs, i) {
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.
 // 전체를 요약하는 첫 컷은 없다. 바로 할 일부터 시작한다 (사용자 요청 12-27)
+// 반대 방향 버스를 타지 않게, 타기 전에 기사님께 물어볼 한마디. 기사님이 알아들어야 하므로 외국어 안내에서도 묻는 말은 한국어
+function askDriver(leg) {
+  return { to: M('기사님께'), say: `${shortStopOf(leg.off).replace(/\([^)]*\)/g, '').trim() || shortStopOf(leg.off)} 가요?` };
+}
+const stepText = s => s.text + (s.ask ? `\n${s.ask.to} "${s.ask.say}"` : '');
 function buildSteps(way, key) {
   const legs = way.legs.filter(l => l.off);
   if (!legs.length || !way.start) return [];
@@ -320,7 +325,7 @@ function buildPanels(way, key) {
   return buildSteps(way, key).flat().map((s, k) => ({ ...s, head: s.text, num: k + 1, way: key }));
 }
 function buildTexts(way, key) {
-  const lines = buildSteps(way, key).map(g => g.map(s => plainText(s.text)));
+  const lines = buildSteps(way, key).map(g => g.map(s => plainText(stepText(s))));
   return { each: lines.flat(), all: lines.map(g => g.join('\n')).join('\n\n') };
 }
 
@@ -449,7 +454,7 @@ async function make(stay) {
   // 문자 미리보기: 문자로 나갈 글 그대로, 한 통에 한 장씩 큰 글씨로
   $('#text-preview').innerHTML = panelsMade.map(p => {
     const n = panelsMade.filter(x => x.way === p.way).length;
-    return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${p.c || '#1b1b1b'}"><span>${richHtml(esc(p.text))}</span></p></div>`;
+    return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${p.c || '#1b1b1b'}"><span>${richHtml(esc(stepText(p))).replace('\n', '<br>')}</span></p></div>`;
   }).join('');
   seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
@@ -619,8 +624,9 @@ function renderSummary() {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? T('{n}번 버스', { n: l.busNo }) : lineName(L, lang);
       const w = !L.bus && l.warn ? `<br><b class="sum-warn">${richHtml(esc(sentence(l.warn, l.line, lang)))}</b>` : '';
+      const unsure = L.bus && !destOf(l) ? `<br><b class="sum-warn">${T('반대 방향 버스와 헷갈릴 수 있어요. 타는 정류장 위치를 전화로 한 번 더 알려 주세요.')}</b>` : ''; // 보내는 사람만 본다
       const to = destOf(l), dir = !to ? '' : ko ? esc(dirText(to)) : richHtml(esc(dirPhrase(to, l.line, L.bus, lang)));
-      return `<li><span class="dot" style="background:${L.color}"></span>${st(boardOf(way, i), l.line)} → <b>${esc(ride)}</b> ${dir} → <b>${st(l.off, l.line)}</b> ${T('하차')}${w}</li>`;
+      return `<li><span class="dot" style="background:${L.color}"></span>${st(boardOf(way, i), l.line)} → <b>${esc(ride)}</b> ${dir} → <b>${st(l.off, l.line)}</b> ${T('하차')}${w}${unsure}</li>`;
     }).join('')}</ol>${end ? `<p class="small">${ko ? esc(`내려서 ${end}${euro(end)} 걸어가요`) : richHtml(esc(trIn(lang, '{x}로 걸어요', { x: stFull(bare(end), way.legs[way.legs.length - 1].line, lang) })))}</p>` : ''}</div>`;
   };
   $('#summary').innerHTML = row('go', '갈 때') + row('back', '올 때');
