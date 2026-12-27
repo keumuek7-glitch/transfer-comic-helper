@@ -229,6 +229,13 @@ const exitLines = (station, L, no) => {
 // 한 구간의 안내들: {lines: 12글자 이내 글들, c: 글자색, 그림에 쓰는 값...}
 // 버스에서 내려 역으로 걷는 컷: 걷는 길 자료가 있으면 약도로
 const walkScene = m => (m ? { ...m, scene: 'walk', line: LINE_BY_ID[m.lineId] } : {});
+// 버스에서 내리는 컷: 정류장 모습보다 다음에 갈 곳이 어디인지가 중요하다 (사용자 요청 12-27)
+// 역으로 걸어가면 그 길, 마지막 정류장이면 이름에 든 목적지(병원 등)의 자리. 자료가 없으면 정류장 그림 그대로
+function offScene(way, legs, i) {
+  const next = legs[i + 1], back = next ? next.walkMap : way.walkEndMap;
+  if (back) return walkScene(back);
+  return !next && !way.walkEndM && legs[i].offSpot ? { scene: 'spot', spot: legs[i].offSpot } : {};
+}
 function legSteps(way, legs, i) {
   const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
   const add = (lines, p) => out.push({ lines, line: L, busNo: leg.busNo, ...p });
@@ -278,7 +285,7 @@ function legSteps(way, legs, i) {
     else if (/^일반열차만 타세요/.test(w)) add([M('일반열차만 타세요')], warn);
     else add([sentence(w, leg.line)], warn);
   }
-  if (!offNamedNext(way, legs, i)) add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, c: RED });
+  if (!offNamedNext(way, legs, i)) add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, ...offScene(way, legs, i), c: RED });
   return out;
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.

@@ -24,8 +24,8 @@
     if (loading) return loading;
     const get = f => fetch(base + f + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
     loading = Promise.all([get('seoul.json'), get('incheon.json'), get('gyeonggi.json'), get('station-stops.json'),
-      get('stop-exits.json').catch(() => null), get('exit-maps.json').catch(() => null), get('stop-places.json').catch(() => null)]) // 출구 번호·약도·정류장 배치가 없어도 길 찾기는 된다
-      .then(([seoul, incheon, gyeonggi, ss, se, em, sp]) => (D = build({ s: seoul, i: incheon, g: gyeonggi }, ss, se, em, sp)));
+      get('stop-exits.json').catch(() => null), get('exit-maps.json').catch(() => null), get('stop-places.json').catch(() => null), get('stop-spots.json').catch(() => null)]) // 출구 번호·약도·정류장 배치가 없어도 길 찾기는 된다
+      .then(([seoul, incheon, gyeonggi, ss, se, em, sp, sd]) => (D = build({ s: seoul, i: incheon, g: gyeonggi }, ss, se, em, sp, sd)));
     return loading;
   }
 
@@ -40,7 +40,7 @@
     return m;
   }
 
-  function build(regs, ss, se, em, sp) {
+  function build(regs, ss, se, em, sp, sd) {
     const stops = [];   // gid -> { reg, name, lat, lon, ars, noStop }
     // 서울·인천·경기 자료는 정류소 id 체계가 같다(경계 정류장은 여러 지역 자료에 함께 나옴).
     // 같은 id는 한 정류장(gid)으로 합쳐서, 지역이 다른 버스끼리도 같은 정류장에서 갈아탈 수 있게 한다.
@@ -57,6 +57,12 @@
     }
     // 정류장 둘레의 실제 배치: 찻길 폭·횡단보도·출구·옆 정류장 (tools/build_stop_places.py, 자료가 확실한 서울 정류장만)
     for (const [k, v] of Object.entries(sp ? sp.stops : {})) stops[gidOf[k[0]][+k.slice(1)]].place = v;
+    // 정류장 이름에 든 목적지(병원 등)의 자리 (tools/build_stop_spots.py). 바깥선은 정류장에서 [동, 북] m 로 바꾼다
+    for (const [k, v] of Object.entries(sd ? sd.stops : {})) {
+      const s = stops[gidOf[k[0]][+k.slice(1)]];
+      if (s.spot) continue;
+      s.spot = { b: v.b || [], x: v.x || [], p: v.p.map(([name, i]) => ({ name, kind: sd.spots[i][0], ring: sd.spots[i][1].reduce((a, c, j, q) => (j % 2 ? a : [...a, [(q[j + 1] - s.lon) * 0.882, (c - s.lat) * 1.11]]), []) })) };
+    }
     const routes = [];  // { reg, name, seq:[gid], turn, type }
     for (const [reg, d] of Object.entries(regs))
       d.routes.forEach(([name, seq, turn, type]) => {
@@ -342,7 +348,7 @@
         out.push({
           ...busDest(r, l.from, l.to, nx),
           mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
-          board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, place: D.stops[r.seq[l.from]].place, offPlace: D.stops[r.seq[l.to]].place, offArs: D.stops[r.seq[l.to]].ars, others: otherStops(r, l.from),
+          board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, place: D.stops[r.seq[l.from]].place, offPlace: D.stops[r.seq[l.to]].place, offArs: D.stops[r.seq[l.to]].ars, offSpot: D.stops[r.seq[l.to]].spot, others: otherStops(r, l.from),
           next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n, mins: Math.round(mins),
           dir: turnName && turnName !== name(nx) ? `${name(nx)}·${turnName}` : name(nx),
           hint: '',
@@ -460,7 +466,7 @@
       const leg = {
         line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, near: l.near, next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
-        place: l.place, offPlace: l.offPlace, offArs: l.offArs || '',
+        place: l.place, offPlace: l.offPlace, offArs: l.offArs || '', offSpot: l.offSpot,
         hint: l.hint, warn: '',
       };
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용

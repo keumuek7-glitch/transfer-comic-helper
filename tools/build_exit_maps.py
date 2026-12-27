@@ -14,9 +14,10 @@
 3. 육교·터널·교량·지하 통로를 지나야만 닿으면 버린다.
 4. 건너는 큰길 횡단보도마다 15m 안에 시설 자료(OA-23081)의 횡단보도가 있어야 한다.
 5. 걷는 길이 직선거리의 2배 + 100m 보다 길면 버린다.
-6. 출구가 둘이면 둘 다 통과해야 한다. 50m보다 짧고 건너지 않는 곳은 약도가 필요 없어 뺀다.
+6. 출구가 둘이면 둘 다 통과해야 한다 (아니면 7). 50m보다 짧고 건너지 않는 곳은 약도가 필요 없어 뺀다.
 7. 출구 고르기: 걷는 길로 재서(횡단보도 한 번은 60m로 친다) 40m 넘게 나은 다른 출구가 있으면 그 출구로 바꾼다
    (직선으로는 가까워도 길 건너편인 출구를 피한다). 정류장 이름에 출구 번호가 적힌 곳은 바꾸지 않는다.
+   가까운 출구가 위 검사에서 떨어지면, 검사를 통과하고 직선거리 + 100m 안에 걸어가는 출구를 쓴다.
    두 출구 중 하나가 60m 넘게 못하거나 더 많이 건너면 나은 쪽만 남긴다.
 결과: maps["역키|지역+정류장 index"] = {m: 걷는 m, e: [[출구, 길, 횡단보도들]], i: 길 가운데 정류장이면 1, t: 그쪽 역, b: 둘레 길}
 길은 정류장을 0,0으로 한 m 단위 [동, 북, 동, 북, …].
@@ -248,7 +249,7 @@ def main():
         else:
             listed[norm(k.split('|')[1])] |= {e[0] for e in v}
     cost = lambda g: g[1][0] + 60 * len(g[1][2])
-    out, why, swapped, single = {}, Counter(), 0, 0
+    out, why, swapped, single, rescued = {}, Counter(), 0, 0, 0
     for key, v in exits.items():
         for sid, (no, _, *no2) in v.items():
             s = stops[sid[0]][int(sid[1:])]
@@ -280,6 +281,13 @@ def main():
             nos = [no, *no2]
             got = [one(n) for n in nos]
             bad = next((g for g in got if isinstance(g, str)), None)
+            if bad and not named_exit(s[0], norm(key)):
+                # 자료로 확인되는 다른 출구가 있고, 그 길이 못 쓰는 출구까지의 직선거리 + 100m 안이면 그 출구로 (돌아가는 길은 쓰지 않는다)
+                ok = {n: g for n in listed[norm(key)] | set(nos) if (norm(key), n) not in work for g in [one(n)] if not isinstance(g, str)}
+                n = min(ok, key=lambda n: cost(ok[n]), default=None)
+                far = min((math.dist(p, o) for q in nos for p in where.get((norm(key), q), ())), default=0) + 100
+                if n and ok[n][1][0] <= far:
+                    nos, got, bad = [n], [ok[n]], None; rescued += 1
             if bad:
                 why[bad] += 1; continue
             if not named_exit(s[0], norm(key)):
@@ -312,7 +320,7 @@ def main():
     with open(os.path.join(ROOT, 'data/bus/exit-maps.json'), 'w', encoding='utf-8') as f:
         json.dump({'note': note, 'maps': out}, f, ensure_ascii=False, separators=(',', ':'))
     print(dict(why.most_common()), '역', len({k.split('|')[0] for k in out}), '횡단보도 건넘', sum(any(e[2] for e in r['e']) for r in out.values()),
-          '길 가운데', sum('i' in r for r in out.values()), '방향 역', sum('t' in r for r in out.values()), '출구 바꿈', swapped, '두 출구 중 하나만', single)
+          '길 가운데', sum('i' in r for r in out.values()), '방향 역', sum('t' in r for r in out.values()), '출구 바꿈', swapped, '두 출구 중 하나만', single, '확인되는 다른 출구로', rescued)
 
 
 if __name__ == '__main__':
