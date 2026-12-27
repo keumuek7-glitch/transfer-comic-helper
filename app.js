@@ -116,11 +116,8 @@ document.addEventListener('click', e => {
   if (act === 'closePress') $('#press').hidden = true;
   if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
   if (act === 'link') copyLink();
-  if (act === 'bigShare') bigShareNext(b.dataset.way);
   if (act === 'seq') seqNext(b.dataset.kind);
   if (act === 'allText') sendText(textsAll, T('문자 내용 전체를 복사했어요. 붙여 넣어 보내세요.'));
-  if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
-  if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
 });
 // 지우기는 두 번 눌러야 실행
@@ -231,14 +228,19 @@ function offScene(way, legs, i) {
   if (back) return walkScene(back);
   return !next && legs[i].offSpot ? { scene: 'spot', spot: legs[i].offSpot } : {};
 }
+// 마지막에 걸어서 닿는 역('인천시청역'). 목적지가 가까운 다른 정류장이면 내린 곳이 도착이라 '' (사용자 요청 12-27 "갈 때 6번 필요 없는데")
+function endStation(way) {
+  const m = /^(.+)까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
+  return m && !/ 정류장$/.test(m[1]) ? m[1] : '';
+}
 // 버스에서 내려 역으로 걸어가는 곳: 내리기와 걷기를 한 컷·한 통으로 (사용자 요청 12-27 "올때 3번과 4번 통합하여 한 장으로")
 // 돌려주는 값: {to: 역 이름, line, map} 또는 null
 function walkAfter(way, legs, i) {
   const leg = legs[i], next = legs[i + 1];
   if (!LINE_BY_ID[leg.line].bus) return null;
   if (next) return !LINE_BY_ID[next.line].bus && /^내려서 /.test(next.walkIn || '') ? { to: bare(next.board || way.start), line: next.line, map: next.walkMap && next.walkMap.map } : null;
-  const m = /^(.+?)까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
-  return m && !/ 정류장$/.test(m[1]) ? { to: bare(m[1]), map: way.walkEndMap && way.walkEndMap.map } : null;
+  const st = endStation(way);
+  return st ? { to: bare(st), map: way.walkEndMap && way.walkEndMap.map } : null;
 }
 // 정류장과 역 이름이 같으면 이름은 한 번만
 function offWalkText(stop, { to, line, map }) {
@@ -308,10 +310,9 @@ function buildSteps(way, key) {
     const no = way.exit.replace(/번\s*출구$|번$/, '');
     end.push({ text: exitText(withYeok(last.off, L), L, no), scene: 'exit', line: L, exitLabel: M('{n}번 출구', { n: no }), c: RED, home: key === 'back' });
   }
-  const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
-  if (walk && !walkAfter(way, legs, legs.length - 1)) {
-    const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
-    end.push({ text: walk[2] ? walkStopText(to) : walkText(to, way.walkEndMap && way.walkEndMap.map), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
+  const st = endStation(way);
+  if (st && !walkAfter(way, legs, legs.length - 1)) {
+    end.push({ text: walkText(ko ? st : stFull(bare(st), last.line), way.walkEndMap && way.walkEndMap.map), scene: 'bus', line: L, noBus: true, station: bare(st), walkTo: true, ...walkScene(way.walkEndMap) });
   }
   return groups;
 }
@@ -325,29 +326,6 @@ function buildTexts(way, key) {
 
 let panelsMade = [];
 let longImages = {};
-let bigMade = {};
-let bigNext = { go: 0, back: 0, all: 0 };
-// 폴더폰은 한 문자에 여러 장이 묶이면 옆으로 넘겨 봐야 해서, 한 번에 한 장씩 따로 보낸다
-function bigList(key) { return key === 'all' ? [...(bigMade.go || []), ...(bigMade.back || [])] : (bigMade[key] || []); }
-function bigLabel(key) {
-  const b = document.querySelector(`[data-act=bigShare][data-way="${key}"]`); if (!b) return;
-  const n = bigList(key).length, i = bigNext[key] || 0;
-  b.textContent = i >= n ? `${n}장 다 보냈어요 (다시 보내려면 누르기)` : i === 0 ? `한 장씩 연속으로 보내기 (1/${n})` : `다음 장 보내기 (${i + 1}/${n})`;
-  b.classList.toggle('done', i >= n);
-}
-async function bigShareNext(key) {
-  const list = bigList(key); if (!list.length) return;
-  if (bigNext[key] >= list.length) { bigNext[key] = 0; bigLabel(key); toast('처음 장부터 다시 보낼 수 있어요.'); return; }
-  const c = list[bigNext[key]];
-  let sent = false;
-  if (IS_MOBILE && !EMBEDDED && navigator.canShare && navigator.share) {
-    try { if (navigator.canShare({ files: [c.file] })) { await navigator.share({ files: [c.file], title: c.head }); sent = true; } }
-    catch (e) { if (e.name === 'AbortError') { toast('보내지 않았어요. 다시 누르면 같은 장을 보내요.'); return; } }
-  }
-  if (!sent) { await shareFiles([c]); sent = true; }
-  bigNext[key]++; bigLabel(key);
-  if (bigNext[key] < list.length) toast(`${bigNext[key]}번째 장을 보냈어요. 이어서 "다음 장 보내기"를 누르세요.`);
-}
 // 만화·문자 모두 왕복 컷을 한 번에 한 컷씩 차례로 보낸다
 let seqIdx = { comic: 0, text: 0 };
 let textsGo = 0; // 문자 중 갈 때 것의 수
@@ -468,21 +446,12 @@ async function make(stay) {
     longImages.all = { blob, file: new File([blob], '환승만화_왕복_순서대로.jpg', { type: 'image/jpeg' }) };
   }
   document.querySelectorAll('[data-act=shareLong],[data-act=saveLong]').forEach(e => { e.hidden = !longImages[e.dataset.way]; });
-  // 폴더폰용 큰 글씨 카드
-  bigMade = {};
-  const bp = $('#big-preview'); bp.innerHTML = '';
-  for (const key of ['go', 'back']) {
-    const cards = buildBigCards(state[key], key);
-    for (const c of cards) {
-      const cv = document.createElement('canvas');
-      drawBigCard(cv, c);
-      c.blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
-      c.file = new File([c.blob], `폴더폰_${key === 'go' ? '1_갈때' : '2_올때'}_${c.num}.jpg`, { type: 'image/jpeg' });
-      const im = new Image(); im.src = URL.createObjectURL(c.blob); im.alt = c.head; bp.appendChild(im);
-    }
-    bigMade[key] = cards;
-  }
-  bigNext = { go: 0, back: 0, all: 0 }; seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');
+  // 문자 미리보기: 문자로 나갈 글 그대로, 한 통에 한 장씩 큰 글씨로
+  $('#text-preview').innerHTML = panelsMade.map(p => {
+    const n = panelsMade.filter(x => x.way === p.way).length;
+    return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${p.c || '#1b1b1b'}"><span>${richHtml(esc(p.text))}</span></p></div>`;
+  }).join('');
+  seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
   if (stay !== true) $('#result').scrollIntoView({ behavior: 'smooth' });
@@ -578,18 +547,6 @@ async function shareFiles(list) {
   if (!EMBEDDED) list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.file.name), 400 * i));
   showPressSave(list.map(p => p.blob));
 }
-// 문자 앱을 본문이 채워진 채로 연다 (PC는 글을 복사)
-async function sendSms(key) {
-  const text = key === 'all' ? [bigSmsText(state.go, 'go'), bigSmsText(state.back, 'back')].filter(Boolean).join('\n\n') : bigSmsText(state[key], key);
-  if (!text) return;
-  if (!IS_MOBILE) {
-    try { await navigator.clipboard.writeText(text); toast('문자 내용을 복사했어요. 휴대폰 문자나 카톡 PC에 붙여 넣으세요.'); }
-    catch (e) { prompt(T('아래 내용을 복사하세요'), text); }
-    return;
-  }
-  const ios = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
-  location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
-}
 async function copyLink() {
   const url = location.origin + location.pathname + '#r=' + btoa(unescape(encodeURIComponent(JSON.stringify(state))));
   try { await navigator.clipboard.writeText(url); toast('이 경로를 다시 열 수 있는 링크를 복사했어요.'); }
@@ -657,14 +614,14 @@ function renderSummary() {
   const st = (n, id) => (ko ? esc(n) : richHtml(esc(stFull(n, id, lang))));
   const row = (key, label) => {
     const way = state[key];
-    const t = wayTime(way);
+    const t = wayTime(way), end = endStation(way);
     return `<div class="sum-way"><b>${T(label)}</b> (${xferWord(way.legs.length - 1, lang)}${t ? `, ${T('총 약 {n}분', { n: t.total })}` : ''})<ol>${way.legs.map((l, i) => {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? T('{n}번 버스', { n: l.busNo }) : lineName(L, lang);
       const w = !L.bus && l.warn ? `<br><b class="sum-warn">${richHtml(esc(sentence(l.warn, l.line, lang)))}</b>` : '';
       const to = destOf(l), dir = !to ? '' : ko ? esc(dirText(to)) : richHtml(esc(dirPhrase(to, l.line, L.bus, lang)));
       return `<li><span class="dot" style="background:${L.color}"></span>${st(boardOf(way, i), l.line)} → <b>${esc(ride)}</b> ${dir} → <b>${st(l.off, l.line)}</b> ${T('하차')}${w}</li>`;
-    }).join('')}</ol>${way.walkEnd ? `<p class="small">${T('내려서')} ${richHtml(esc(sentence(way.walkEnd, way.legs[way.legs.length - 1].line, lang)))}</p>` : ''}</div>`;
+    }).join('')}</ol>${end ? `<p class="small">${ko ? esc(`내려서 ${end}${euro(end)} 걸어가요`) : richHtml(esc(trIn(lang, '{x}로 걸어요', { x: stFull(bare(end), way.legs[way.legs.length - 1].line, lang) })))}</p>` : ''}</div>`;
   };
   $('#summary').innerHTML = row('go', '갈 때') + row('back', '올 때');
 }

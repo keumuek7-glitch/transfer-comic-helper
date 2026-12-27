@@ -102,6 +102,7 @@ const MESSAGES = {
     ['<b>1コマずつ</b>は順番に1コマずつ、<b>まとめて</b>は全コマを順につないだ1枚の画像で送ります。ガラケーの場合は<b>SMS</b>ボタンを使ってください。',
       '<b>One panel</b> sends panels one at a time; <b>All at once</b> sends a single tall picture in order. For a flip phone, use the <b>text</b> buttons.',
       '<b>逐格发送</b>按顺序一次发一格；<b>一次发送</b>把所有格按顺序拼成一张图。老人机请使用<b>短信</b>按钮。'],
+  '문자로 보낼 글': ['SMSで送る文', 'Texts to send', '要发送的短信'],
   '출구별 주변 안내': ['出口ごとの周辺案内', 'Places near each exit', '各出口周边信息'],
   '만화 한 컷씩 보내기': ['まんがを1コマずつ送る', 'Send comic, one panel at a time', '逐格发送漫画'],
   '만화 한꺼번에 보내기': ['まんがをまとめて送る', 'Send whole comic at once', '一次发送全部漫画'],
