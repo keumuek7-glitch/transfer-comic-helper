@@ -426,7 +426,123 @@ function sceneExit(ctx, d) {
   drawElder(ctx, 960, 885, 0.84, -1); // 모자가 출구 표지를 가리지 않는 높이
 }
 
+// 정류장의 실제 배치 그림. 자료: data/bus/stop-places.json (앞 = 버스가 가는 쪽, 왼 = 그 왼쪽, m)
+// 정류장 뒤 높은 곳에서 찻길을 따라 본 모습이다. 멀수록 줄여 그리므로 거리는 대강이고, 앞뒤 차례와 길 어느 쪽인지는 자료 그대로다.
+// 확인되지 않은 것(건물, 차로 수, 신호등)은 그리지 않는다.
+function sceneStopPlace(ctx, d) {
+  const p = d.place, line = d.line, mid = !!p.r;
+  const near = a => a.length ? Math.min(...a.map(Math.abs)) : 1e9;
+  const marks = [...p.x, ...(p.e || []).map(e => e[1])];
+  const s = near(marks.filter(a => a >= 0)) <= near(marks.filter(a => a < 0)) ? 1 : -1; // 가까운 횡단보도·출구가 있는 쪽을 본다
+  const HZ = 300, CAM = 6.2, Z0 = 9, F = 800, SIDE = 2.6, u = s > 0 ? 1 : -1, CX = 600 + u * (mid ? 200 : 260); // SIDE: 인도 쪽으로 비켜서 보아 버스 문 쪽이 보이게
+  const depth = a => { const v = a * s; return Z0 + (v < 0 ? v * 0.5 : 34 * (1 - Math.exp(-v / 50))); };
+  const wide = l => { const v = Math.abs(l); return Math.sign(l) * (v < 4 ? v : 4 + (v - 4) * 0.42); };
+  // 뒤를 볼 때는 왼쪽이 화면 오른쪽이 된다
+  const P = (z, x, h = 0) => [CX - s * (x + SIDE) * F / z, HZ + (CAM - h) * F / z];
+  const at = (a, l, h = 0) => P(depth(a), wide(l), h);
+  const quad = (pts, c, lw = 0) => { poly(ctx, pts); fillStroke(ctx, c, lw, '#8d877a'); };
+  const ZN = 4.5, ZF = 60, L = wide(p.l), C = 0.4, IS = 3.4; // C: 정류장에서 찻길 가장자리까지, IS: 가운데 승강장 폭
+  const R = mid ? -Math.max(IS + 2, wide(p.r)) : 0;
+  const strip = (z1, z2, l1, l2, c, lw) => quad([P(z1, l1), P(z2, l1), P(z2, l2), P(z1, l2)], c, lw);
+
+  const g = ctx.createLinearGradient(0, 0, 0, HZ + 90);
+  g.addColorStop(0, '#cfe8fb'); g.addColorStop(1, '#f7fbff');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#dfe6d6'; ctx.fillRect(0, HZ + 78, W, H);
+  strip(ZN, ZF, R - 9, L + 9, '#e4ddcd');                       // 인도
+  for (let z = ZN; z < 40; z *= 1.13) for (const [a, b] of [[L, L + 9], mid ? [R - 9, R] : [-9, C]]) { // 보도블록 줄
+    ctx.strokeStyle = '#d3cab7'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(...P(z, a)); ctx.lineTo(...P(z, b)); ctx.stroke();
+  }
+  strip(ZN, ZF, C, L, '#8f9499', 4);                            // 찻길
+  if (mid) strip(ZN, ZF, R, -IS, '#8f9499', 4);
+  if (mid) strip(ZN, ZF, -IS, C, '#f0e6cf', 4);                // 길 가운데 승강장
+  // 옆길: 정류장 쪽 인도를 가로지르는 찻길과 횡단보도
+  for (let i = 0; i < (p.s || []).length; i += 2) {
+    const [a, n] = [p.s[i], p.s[i + 1]], zs = [depth(a), depth(a + n)].sort((x, y) => x - y);
+    if (zs[0] < Z0 + 2.5) continue;
+    if (zs[1] - zs[0] < 1.2) zs[1] = zs[0] + 1.2;
+    strip(zs[0], zs[1], -30, C + 0.1, '#8f9499');
+    for (let k = 0; k < 4; k++) strip(lerp(...zs, (k + 0.2) / 4), lerp(...zs, (k + 0.75) / 4), -3.4, -0.6, '#ffffff');
+  }
+  // 가운데 정류장은 횡단보도가 있는 데서 승강장이 끝난다
+  const xs = p.x.map(depth).filter(z => z > Z0 + 2 && z < 40).sort((a, b) => a - b);
+  if (mid && xs.length) strip(xs[0] + 2.6, ZF, -IS - 0.1, C + 0.1, '#8f9499');
+  // 횡단보도
+  xs.forEach(z => {
+    const from = mid ? R : C, n = Math.max(6, Math.round((L - from) / 1.05));
+    if (mid) strip(z - 0.3, z + 2.9, -IS, C, '#8f9499');
+    for (let k = 0; k < n; k++) strip(z, z + 2.6, lerp(from, L, (k + 0.22) / n), lerp(from, L, (k + 0.78) / n), '#ffffff');
+  });
+  // 멀리는 흐리게
+  const fog = ctx.createLinearGradient(0, HZ + 70, 0, HZ + 170);
+  fog.addColorStop(0, 'rgba(247,251,255,1)'); fog.addColorStop(1, 'rgba(247,251,255,0)');
+  ctx.fillStyle = fog; ctx.fillRect(0, HZ + 40, W, 130);
+
+  // 세워진 것들은 먼 것부터. 겹치면 정류장에 가까운 것만 둔다
+  const things = [], boxes = [];
+  const put = (a, l, w, h, draw) => {
+    const z = depth(a), [x, y] = P(z, wide(l)), k = Math.max(1, Math.min(1.5, 22 / z));
+    if (z < Z0 + 1 || z > 40 || x - w * k / 2 < 30 || x + w * k / 2 > W - 30) return;
+    const box = [x - w * k / 2, y - h * k, x + w * k / 2, y];
+    if (boxes.some(q => q[0] < box[2] && box[0] < q[2] && q[1] < box[3] && box[1] < q[3])) return;
+    boxes.push(box); things.push([z, () => draw(x, y, k)]);
+  };
+  (p.e || []).forEach(([no, a, l]) => put(a, l, 92, 122, (x, y, k) => { // 출구: 지붕 있는 계단 입구와 노란 번호
+    rr(ctx, x - 46 * k, y - 62 * k, 92 * k, 62 * k, 5); fillStroke(ctx, '#5c646c', 3);
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#b9b4a7' : '#d6d0c2'; ctx.fillRect(x - 36 * k, y - (40 - i * 10) * k, 72 * k, 10 * k); }
+    rr(ctx, x - 40 * k, y - 122 * k, 80 * k, 64 * k, 8); fillStroke(ctx, '#ffd400', 4);
+    ctx.fillStyle = '#222'; fitText(ctx, no, x, y - 88 * k, 70 * k, 56 * k, '900');
+  }));
+  (d.others ? p.o || [] : []).forEach(([no, a, l]) => put(a, l, 104, 142, (x, y, k) => { // 여기서 타지 않는 옆 정류장
+    limb(ctx, [[x, y], [x, y - 60 * k]], 7, '#7c8389');
+    rr(ctx, x - 52 * k, y - 142 * k, 104 * k, 84 * k, 10); fillStroke(ctx, '#d5d8dc', 3); ctx.fillStyle = '#444';
+    fitText(ctx, arsText(no), x, y - 122 * k, 94 * k, 28 * k, '900');
+    ctx.fillStyle = '#c0392b'; ctx.font = `900 ${46 * k}px ${FONT}`; ctx.fillText('✕', x, y - 82 * k);
+  }));
+  if (!d.noBus) things.push([Z0 + 0.5, () => busBox(ctx, P, C + 0.35, s > 0 ? Z0 - 0.4 : Z0 + 0.9, 6.2, d, s < 0)]);
+  things.sort((a, b) => b[0] - a[0]).forEach(t => t[1]());
+
+  // 정류장 기둥과 이름판. 이름판은 출구·옆 정류장을 가리지 않는 쪽에 둔다
+  const [gx, gy] = P(Z0, -0.35), sw = 370, sh = 168, sy = 262, sc = d.walkTo ? '#20262d' : line.color;
+  const hidden = x => boxes.filter(q => q[0] < x + sw + 10 && x - 10 < q[2] && q[1] < sy + sh + 10).length;
+  const spots = [gx + u * 170 - sw / 2, gx - u * 120 - sw / 2, 40, W - 40 - sw, gx - sw / 2].map(x => Math.max(40, Math.min(W - 40 - sw, x)));
+  const sx = spots.reduce((a, b) => (hidden(b) < hidden(a) ? b : a));
+  const px = Math.max(sx + 26, Math.min(sx + sw - 26, gx));
+  limb(ctx, [[gx, gy], [gx, 470], [px, sy + sh]], 12, '#7c8389');
+  rr(ctx, sx, sy, sw, sh, 14); fillStroke(ctx, sc, 5);
+  ctx.fillStyle = isLight(sc) ? '#222' : '#fff';
+  const rows = d.toward ? [[d.busNo || M('버스'), 62], [d.bound ? M('{x}행', { x: d.toward }) : M('{x} 방면', { x: d.toward }), 76]] : [!d.noBus && [d.busNo || M('버스'), 62], [d.station, d.noBus ? 76 : 50], d.ars && [arsText(d.ars), 40]].filter(Boolean);
+  let y = sy + (sh - rows.reduce((a, q) => a + q[1] * 1.04, 0)) / 2;
+  rows.forEach(([t, fs]) => { fitText(ctx, t, sx + sw / 2, y + fs * 0.54, sw - 28, fs, '900'); y += fs * 1.04; });
+  drawAttendant(ctx, gx + u * 70, 842, 0.56, u);
+  drawElder(ctx, gx + u * 212, 846, 0.58, -u);
+  mapCredit(ctx);
+}
+// 비스듬히 본 버스: 앞(또는 뒤)과 문이 있는 오른쪽 옆면. l 은 정류장 쪽 옆면, z 는 가까운 끝
+function busBox(ctx, P, l, z, len, d, front) {
+  const w = 2.5, h = 3.1, b = 0.35, c = d.line.color, z2 = z + len, side = (t1, t2, h1, h2) => [P(lerp(z, z2, t1), l, h1), P(lerp(z, z2, t2), l, h1), P(lerp(z, z2, t2), l, h2), P(lerp(z, z2, t1), l, h2)];
+  const face = (t1, t2, h1, h2) => [P(z, l + w * t1, h1), P(z, l + w * t2, h1), P(z, l + w * t2, h2), P(z, l + w * t1, h2)];
+  poly(ctx, [P(z, l, h), P(z2, l, h), P(z2, l + w, h), P(z, l + w, h)]); fillStroke(ctx, shade(c, 0.35), 4);
+  poly(ctx, side(0, 1, b, h)); fillStroke(ctx, shade(c, -0.12), 4);
+  for (const t of [0.17, 0.78]) { const [x, y] = P(lerp(z, z2, t), l, 0.42), r = 0.46 * 800 / lerp(z, z2, t); ellipse(ctx, x, y, r * 0.45, r, '#333'); }
+  for (const [a, e, door] of [[0.05, 0.27], [0.3, 0.42, 1], [0.45, 0.6], [0.63, 0.77], [0.82, 0.95, 1]]) { poly(ctx, side(a, e, door ? 0.5 : 1.5, 2.7)); fillStroke(ctx, door ? '#cfd4da' : '#55606b', 3); }
+  poly(ctx, face(0, 1, b, h)); fillStroke(ctx, c, 4);
+  poly(ctx, face(0.07, 0.93, 1.55, 2.45)); fillStroke(ctx, '#55606b', 3);
+  for (const [t, e] of [[0.04, 0.17], [0.83, 0.96]]) { poly(ctx, face(t, e, 0.45, 0.72)); fillStroke(ctx, front ? '#fff3b0' : '#e53935', 3); } // 앞 등, 뒤 등
+  const f = face(0, 1, b, h), x1 = Math.min(f[0][0], f[1][0]), fw = Math.abs(f[1][0] - f[0][0]), yy = hh => P(z, l, hh)[1];
+  ctx.fillStyle = isLight(c) ? '#222' : '#fff';
+  fitText(ctx, d.busNo || M('버스'), x1 + fw / 2, yy(1.12), fw * 0.9, 74, '900');
+  if (d.onBus) { ctx.fillStyle = '#20262d'; poly(ctx, face(0.03, 0.97, 2.5, 3.02)); ctx.fill(); ctx.fillStyle = '#fff'; fitText(ctx, M('{x} 방면', { x: d.onBus }), x1 + fw / 2, yy(2.75), fw * 0.9, 36, '900'); }
+}
+// 자료 출처는 이용 조건이라 작게 남긴다
+function mapCredit(ctx) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(22, H - 54, W - 44, 32);
+  ctx.fillStyle = '#666'; fitText(ctx, M('대강 그린 그림 · 서울시, © OpenStreetMap contributors'), W / 2, H - 37, 1000, 22, '500');
+}
+
 function sceneBus(ctx, d) {
+  if (d.place && !d.stop) return sceneStopPlace(ctx, d);
   const line = d.line;
   // 하늘, 건물, 도로
   const g = ctx.createLinearGradient(0, 0, 0, 600);
@@ -466,7 +582,9 @@ function sceneBus(ctx, d) {
     const sc = d.walkTo ? '#20262d' : line.color;
     rr(ctx, 790, 290, 370, 150, 14); fillStroke(ctx, sc, 4);
     ctx.fillStyle = isLight(sc) ? '#222' : '#fff';
-    if (d.noBus) fitText(ctx, d.station, 975, 367, 340, 84, '900');
+    const no = d.ars && !d.walkTo ? arsText(d.ars) : ''; // 배치 자료가 없는 곳도 정류장 번호는 적는다
+    if (d.noBus) { fitText(ctx, d.station, 975, no ? 345 : 367, 340, no ? 70 : 84, '900'); if (no) fitText(ctx, no, 975, 408, 340, 42, '900'); }
+    else if (no) { fitText(ctx, d.busNo || M('버스'), 975, 325, 340, 54, '900'); fitText(ctx, d.station, 975, 372, 340, 42, '900'); fitText(ctx, no, 975, 414, 340, 36, '900'); }
     else { fitText(ctx, d.busNo || M('버스'), 975, 338, 340, 70, '900'); fitText(ctx, d.station, 975, 405, 340, 48, '900'); }
   }
   drawAttendant(ctx, 760, 880, 0.82, 1);
@@ -497,6 +615,12 @@ function sceneWalk(ctx, d) {
   ctx.fillStyle = '#e4ddcd'; ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
   const roads = m.b.map(b => pairs(b).map(at));
   roads.forEach(r => stroke(r, 22, '#cfc6b2')); roads.forEach(r => stroke(r, 16, '#ffffff'));
+  // 정류장 앞 찻길: 방향과 폭이 확인된 곳만, 정류장 둘레만 (멀리는 굽었는지 모른다)
+  if (d.place) {
+    const q = d.place, t = q.h * Math.PI / 180, on = (a, l) => at([Math.sin(t) * a - Math.cos(t) * l, Math.cos(t) * a + Math.sin(t) * l]);
+    const lane = (l1, l2) => { poly(ctx, [on(-28, l1), on(28, l1), on(28, l2), on(-28, l2)]); fillStroke(ctx, '#a9aeb3', 0); };
+    lane(1.5, q.l); if (q.r) lane(-q.r, -1.5);
+  }
   // 횡단보도: 건너는 자리에만 찻길을 조금 그리고 흰 줄을 넣는다
   const done = new Set();
   ways.forEach(w => w.cross.forEach(c => {
@@ -519,7 +643,7 @@ function sceneWalk(ctx, d) {
     const p = w.pts.map(at); let best = [0, 0];
     for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (l > best[0]) best = [l, i]; }
     if (best[0] < 60) return;
-    const [a, b] = [p[best[1]], p[best[1] + 1]];
+    const [a, b] = m.back ? [p[best[1] + 1], p[best[1]]] : [p[best[1]], p[best[1] + 1]]; // back: 정류장에서 역으로
     ctx.save(); ctx.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
     poly(ctx, [[-20, -26], [24, 0], [-20, 26]]); fillStroke(ctx, '#e53935', 4, '#fff'); ctx.restore();
   });
@@ -536,7 +660,10 @@ function sceneWalk(ctx, d) {
   // 출구, 타는 정류장
   ways.forEach(w => {
     const [x, y] = at(w.pts[0]);
-    circle(ctx, x, y, 38, '#ffd400', 5); ctx.fillStyle = '#222'; ctx.font = `900 ${w.no.length > 2 ? 30 : 46}px ${FONT}`; ctx.fillText(w.no, x, y + 3);
+    // 지붕 있는 계단 입구와 노란 번호 (정류장 그림의 출구와 같은 모양)
+    rr(ctx, x - 40, y - 6, 80, 42, 5); fillStroke(ctx, '#5c646c', 3);
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#b9b4a7' : '#d6d0c2'; ctx.fillRect(x - 32, y + 6 + i * 9, 64, 9); }
+    rr(ctx, x - 40, y - 62, 80, 62, 8); fillStroke(ctx, '#ffd400', 5); ctx.fillStyle = '#222'; fitText(ctx, w.no, x, y - 29, 70, 54, '900');
   });
   // 정류장 표지는 걸어오는 쪽 반대편에 두어 길을 가리지 않게 한다
   const back = ways.map(w => { const p = w.pts.map(at); let i = p.length - 2; while (i > 0 && Math.hypot(p[i][0] - sx, p[i][1] - sy) < 25) i--; const q = p[i], l = Math.hypot(sx - q[0], sy - q[1]) || 1; return [(sx - q[0]) / l, (sy - q[1]) / l]; });
@@ -548,10 +675,7 @@ function sceneWalk(ctx, d) {
   fitText(ctx, d.busNo, bx, by - 14, 118, 40, '900');
   if (d.ars) fitText(ctx, arsText(d.ars), bx, by + 21, 118, 28, '900');
   ctx.restore();
-  // 자료 출처는 이용 조건이라 작게 남긴다
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(X0, H - 54, X1 - X0, 32);
-  ctx.fillStyle = '#666'; fitText(ctx, M('대강 그린 그림 · 서울시, © OpenStreetMap contributors'), W / 2, H - 37, 1000, 22, '500');
+  mapCredit(ctx);
 }
 // 서울 정류장 표지에는 22-016처럼 적혀 있다
 const arsText = a => (/^\d{5}$/.test(a) ? `${a.slice(0, 2)}-${a.slice(2)}` : String(a));
@@ -643,7 +767,7 @@ function drawPanel(canvas, p) {
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
   ctx.restore();
   // 글자 영역을 밝게
-  const gh = Math.max(340, textBottom + 30);
+  const gh = p.scene === 'bus' && p.place && !p.stop ? textBottom + 24 : Math.max(340, textBottom + 30); // 정류장 배치 그림은 이름판이 흐려지지 않게 글자까지만
   const g = ctx.createLinearGradient(0, 0, 0, gh);
   g.addColorStop(0, 'rgba(255,255,255,0.94)'); g.addColorStop(0.8, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   if (p.scene === 'walk') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, p.mapTop); } // 약도는 글자에 가리지 않게 아래에 따로

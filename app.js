@@ -214,6 +214,8 @@ function fitText12(cands, name, tail) {
 const shortStopOf = n => (window.BUS ? BUS.shortStop(n) : n);
 const RED = '#c0392b';
 // 한 구간의 안내들: {lines: 12글자 이내 글들, c: 글자색, 그림에 쓰는 값...}
+// 버스에서 내려 역으로 걷는 컷: 걷는 길 자료가 있으면 약도로
+const walkScene = m => (m ? { ...m, scene: 'walk', line: LINE_BY_ID[m.lineId] } : {});
 function legSteps(way, legs, i) {
   const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
   const add = (lines, p) => out.push({ lines, line: L, busNo: leg.busNo, ...p });
@@ -234,14 +236,14 @@ function legSteps(way, legs, i) {
       const no = M('{n}번 출구', { n: exit[2] });
       add(fitText12([`${exit[1]} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: no });
     } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
-    if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars } : { scene: 'bus', station: at, noBus: true });
-    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: sign, c: L.text });
+    if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
+    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
   } else {
-    if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true });
+    if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     const one = ko ? `${place(board)} ${rideText}` : M('{x}에서 {y} 타요', { x: place(board), y: ride });
     add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, toward: sign, c: L.text });
   }
-  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign };
+  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, ars: leg.ars, place: leg.place };
   if (dir) add(fitText12([M('{x} 방면', { x: ko ? dir : dests.map(n => (L.bus ? n : stFull(n, leg.line))).join(' · ') })], dir, '가는 방향'), dirScene);
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
     const no = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
@@ -249,7 +251,7 @@ function legSteps(way, legs, i) {
     else if (/^일반열차만 타세요/.test(w)) add([M('일반열차만 타세요')], warn);
     else add([sentence(w, leg.line)], warn);
   }
-  add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), c: RED });
+  add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, c: RED });
   return out;
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.
@@ -267,7 +269,7 @@ function buildSteps(way, key) {
   const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
   if (walk) {
     const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
-    end.push({ lines: fitText12([ko ? `${to}${euro(to)} 걸어요` : M('{x}로 걸어요', { x: to })], to, '걸어서 가요'), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true });
+    end.push({ lines: fitText12([ko ? `${to}${euro(to)} 걸어요` : M('{x}로 걸어요', { x: to })], to, '걸어서 가요'), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
   }
   return groups;
 }
@@ -650,8 +652,8 @@ function findRouteBus() {
   if (!go || !back) { toast(T('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.')); return; }
   dropOldExits();
   const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
-  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
-  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary();
