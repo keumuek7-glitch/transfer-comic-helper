@@ -198,7 +198,13 @@
     });
   });
   LABELS.sort((a, b) => a.localeCompare(b, 'ko'));
+  // 역 이름과 다르게 흔히 부르는 이름 (띄어쓰기는 없어도 된다)
+  const ALIAS = { '일산 킨텍스': '킨텍스' };
+  const squash = s => (s || '').replace(/\s+/g, '').replace(/역$/, '');
+  const aliasHits = text => { const q = squash(text); return q.length < 3 ? [] : Object.entries(ALIAS).filter(([a]) => squash(a).startsWith(q)).map(([, n]) => n); };
   function lookup(text) {
+    const alias = Object.keys(ALIAS).find(a => squash(a) === squash(text));
+    if (alias) return lookup(ALIAS[alias]);
     const t = (text || '').trim().replace(/역$/, '');
     const exact = Object.values(ST).filter(s => s.label === text?.trim() || s.label === t);
     if (exact.length === 1) return exact[0];
@@ -219,5 +225,5 @@
     const leg = toLegs([{ line, stations: st }])[0];
     return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx, count: st.length - 1 };
   }
-  window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, HUBS, name, ADJ, changeSet, key, parse, COST: { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } };
+  window.ROUTER = { find, toLegs, lookup, aliasHits, lineStops, LABELS, ST, HUBS, name, ADJ, changeSet, key, parse, COST: { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } };
 })();

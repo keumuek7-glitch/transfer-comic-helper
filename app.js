@@ -1,5 +1,7 @@
 // 입력 → 만화 컷 데이터 → 그림 → 저장/공유
-const STORE_KEY = 'transfer-comic-v1';
+const STORE_KEY = 'transfer-comic-v2';
+// 예전 판에서 찾은 길은 한 번 지워서 새 예시가 보이게 한다
+try { localStorage.removeItem('transfer-comic-v1'); } catch (e) { /* 저장을 못 쓰는 브라우저 */ }
 const blankLeg = () => ({ line: 'L1', busNo: '', dir: '', next: '', prev: '', off: '', hint: '' });
 let state = {
   go: { start: '', legs: [blankLeg()], place: '', exit: '', note: '' },
@@ -732,7 +734,7 @@ function setupSuggest(id) {
         box.hidden = false; return;
       }
     }
-    const starts = ROUTER.LABELS.filter(l => l.startsWith(t));
+    const starts = [...ROUTER.aliasHits(t), ...ROUTER.LABELS.filter(l => l.startsWith(t))];
     const inc = ROUTER.LABELS.filter(l => !l.startsWith(t) && l.includes(t));
     const st = [...starts, ...inc].slice(0, 6).map(l => ({ l, bus: false }));
     // 버스 정류장 후보는 역 다음에 (두 글자 이상 쳤을 때)
