@@ -169,7 +169,7 @@
       const endName = end ? name(end, L) : '';
       let dir = name(next, L);
       const ahead = [...st.slice(2), ...after.slice(1)].map(x => name(x, L));
-      const near = ahead.find(nm => HUBS.has(nm) && nm !== dir) || ''; // 종점 이름이 길어 안 들어갈 때 대신 쓰는, 가는 방향의 가까운 큰 역
+      const near = ahead.find(nm => HUBS.has(nm) && nm !== dir) || ''; // 가는 방향의 가까운 큰 역
       // 행선지(만화·문자에 쓰는 방면): 종점, 낯선 종점이면 큰 역도. 순환선은 종점이 없어 가는 방향에서 가장 가까운 큰 역(다음 역 제외)
       let dest = [endName || near].filter(Boolean);
       if (endName && endName !== dir) {
@@ -183,7 +183,7 @@
       }
       // 6호선 서쪽 끝은 한 방향으로 도는 고리(응암순환)라, 고리 밖에서 타면 행선지는 응암
       if (L === 'L6' && (!endName || L6_LOOP.has(name(off, L))) && !L6_LOOP.has(name(board, L))) dest = ['응암'];
-      return { line: L, busNo: '', dir, dest, near, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), count: n, hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
+      return { line: L, busNo: '', dir, dest, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), count: n, hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
 

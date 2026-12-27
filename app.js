@@ -188,29 +188,9 @@ function wayTime(way) {
 function timeParts(t) {
   return [t.subway ? M('지하철 약 {n}분', { n: t.subway }) : '', t.bus ? M('버스 약 {n}분', { n: t.bus }) : ''].filter(Boolean);
 }
-/* 안내 한 걸음씩: 만화 한 컷 = 문자 한 통 = 한 가지 안내 (사용자 요청 12-27 "꼭 필요한 정보만 12글자 이내로", 만화도 같게)
-   한국어는 띄어쓰기까지 12글자 이내. 긴 이름은 줄이지 않고, 문자는 다음 통으로 나누고 만화는 두 줄로 쓴다.
-   외국어는 역명 병기가 필요해 글자 수는 못 지키고 한 번에 한 가지만 지킨다.
-   색 이름·걷는 거리·시간·내리기 전 역은 넣지 않는다. 나갈 출구와 타지 말 것 경고는 남긴다 */
-const TEXT_MAX = 12;
-const textFits = s => I18N.msg !== 'ko' || [...s].length <= TEXT_MAX;
-// 12글자가 넘는 이름을 '.', 띄어쓰기, 괄호 앞에서 나누고, 없으면 12글자에서 나눈다
-function splitName(name) {
-  const out = [];
-  let rest = [...name];
-  while (rest.length > TEXT_MAX) {
-    let cut = TEXT_MAX;
-    for (let i = TEXT_MAX; i > 2; i--) if (/[.\s(]/.test(rest[i])) { cut = i; break; }
-    out.push(rest.slice(0, cut).join('')); rest = rest.slice(cut);
-    if (/[.\s]/.test(rest[0])) rest = rest.slice(1);
-  }
-  return [...out, rest.join('')].filter(Boolean);
-}
-// 앞에서부터 12글자에 드는 글을 고르고, 다 넘치면 이름과 뒷말을 나눈다
-function fitText12(cands, name, tail) {
-  const ok = cands.find(textFits);
-  return ok ? [ok] : [...splitName(name), tail].filter(Boolean);
-}
+/* 안내 한 걸음씩: 만화 한 컷 = 문자 한 통 = 한 문장. 문장 꼴은 사용자가 정해 준 것(12-27, 앞서의 12글자 제한을 대신함):
+   신분당선 신사 방면 타요 / 신사역 3번 출구로 나가요 / 신사역 버스정류장으로 걸어가요 / 470번 버스(가좌역 방면) 타요 / ○○ 내려요
+   색 이름·걷는 거리·시간·다음 역·내리기 전 역은 넣지 않는다. 타지 말 것 경고는 남긴다 */
 const shortStopOf = n => (window.BUS ? BUS.shortStop(n) : n);
 const RED = '#c0392b';
 // 다음 안내(출구·갈아타기)가 내릴 역 이름을 말하는가. 그러면 "○○ 내려요"를 따로 두지 않는다 (사용자 요청 12-27)
@@ -222,11 +202,17 @@ function offNamedNext(way, legs, i) {
   const m = /^(.+?)(?: [\d-]+번 출구로 나가 |에서 나와 )/.exec(next.walkIn || '');
   return !!m && bare(m[1]) === bare(legs[i].off);
 }
-const exitLines = (station, L, no) => {
-  const st = I18N.msg === 'ko' ? station : stFull(bare(station), L ? L.id : '');
-  return fitText12([`${st} ${no}`], st, no);
-};
-// 한 구간의 안내들: {lines: 12글자 이내 글들, c: 글자색, 그림에 쓰는 값...}
+// 나가는·걸어가는 안내 문장
+const exitText = (station, L, n) => (I18N.msg === 'ko'
+  ? `${station} ${n}번 출구로 나가요`
+  : M('{x} {n}번 출구로 나가요', { x: stFull(bare(station), L ? L.id : ''), n }));
+const walkText = name => (I18N.msg === 'ko' ? `${name}${euro(name)} 걸어가요` : M('{x}로 걸어요', { x: name }));
+const walkStopText = stop => M('{x} 버스정류장으로 걸어가요', { x: stop });
+// 행선지 이름. 버스는 이름이 길면 그쪽으로 가는 길에 서는, 이름 짧은 역을 쓴다. 다음 역·정류장(leg.dir의 첫 이름)은 쓰지 않는다
+const destOf = ({ line, dest = [], near = [] }) => (LINE_BY_ID[line].bus // 예전에 저장해 둔 경로에는 dest가 없다
+  ? [...dest, ...near].find(d => [...d].length <= 5) || dest[0] || ''
+  : dest.join('·'));
+// 한 구간의 안내들: {text: 한 문장, c: 글자색, 그림에 쓰는 값...}
 // 버스에서 내려 역으로 걷는 컷: 걷는 길 자료가 있으면 약도로
 const walkScene = m => (m ? { ...m, scene: 'walk', line: LINE_BY_ID[m.lineId] } : {});
 // 버스에서 내리는 컷: 정류장 모습보다 다음에 갈 곳이 어디인지가 중요하다 (사용자 요청 12-27)
@@ -238,54 +224,48 @@ function offScene(way, legs, i) {
 }
 function legSteps(way, legs, i) {
   const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
-  const add = (lines, p) => out.push({ lines, line: L, busNo: leg.busNo, ...p });
+  const add = (text, p) => out.push({ text, line: L, busNo: leg.busNo, ...p });
   const place = n => (L.bus ? shortStopOf(n) : ko ? withYeok(n, L) : stFull(bare(n), L.id));
   const prevOff = i ? legs[i - 1].off : '', board = leg.board || prevOff || way.start;
   const exit = /^(.+?) ([\d-]+)번 출구로 나가 /.exec(leg.walkIn || '');
   const leave = /^(.+?)에서 나와 /.exec(leg.walkIn || '');
   const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
-  const rideText = M(i ? '{x} 갈아타요' : '{x} 타요', { x: ride });
   const at = L.bus ? shortStopOf(board) : bare(board);
   // 방면은 행선지(종점·큰 역)만. 다음 역·정류장 이름은 쓰지 않는다 (사용자 요청 12-27 "다음 역 알리는 문자 만화도 삭제", "행선지는 남겨야지")
   const dests = leg.dest || [];
-  const dir = textFits(`${dests.join('·')} 방면`) ? dests.join('·') : dests[dests.length - 1];
   // 타는 안내에 행선지를 함께 넣는다. 방면만 알리는 단계는 없다 (사용자 요청 12-27 "2번 신사방면 … 단계도 삭제").
-  // 12글자를 넘으면 큰 역이나 종점 하나만, 그래도 넘으면 행선지는 그림의 안내판에만 적는다
-  const no = L.bus && leg.busNo ? `${leg.busNo}번` : ride;
-  const takes = ko
-    ? [...new Set([...dests].concat(leg.near || []))].filter(Boolean).flatMap(d => [`${no} ${d} 방면 타요`, `${no} ${d} 방면`])
-    : dests.length ? [M('{y} {x} 방면 타요', { y: ride, x: dests.map(n => (L.bus ? n : stFull(n, leg.line))).join(' · ') })] : [];
-  // 그림의 안내판: 글에 다른 큰 역을 썼으면 그림도 같은 이름으로. 외국어는 이름 하나만(역 이름을 두 가지로 적어 길다)
-  const said = ko && [].concat(leg.near || []).find(d => !dests.includes(d) && takes.find(textFits)?.startsWith(`${no} ${d} 방면`));
-  const sign = said || (ko ? dir : dests[dests.length - 1]);
+  const dir = destOf(leg);
+  const sign = ko || L.bus ? dir : dests[dests.length - 1]; // 외국어 안내판은 역 하나만(역 이름을 두 가지로 적어 길다)
+  const rideText = !dir ? M('{x} 타요', { x: ride })
+    : ko ? (L.bus ? `${ride}(${dir} 방면) 타요` : `${ride} ${dir} 방면 타요`)
+    : M('{y} {x} 방면 타요', { y: ride, x: L.bus ? dir : dests.map(n => stFull(n, leg.line)).join(' · ') });
   const prevL = i ? LINE_BY_ID[legs[i - 1].line] : null;
   if (L.bus) {
     // 나갈 출구 → 정류장(약도) → 버스 번호
     if (exit) {
-      const exitNo = M('{n}번 출구', { n: exit[2] });
-      add(exitLines(exit[1], prevL, exitNo), { scene: 'exit', c: RED, exitLabel: exitNo });
-    } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
-    if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
-    add(fitText12([...takes, rideText, `${no} ${i ? '갈아타요' : '타요'}`], no, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
+      add(exitText(exit[1], prevL, exit[2]), { scene: 'exit', c: RED, exitLabel: M('{n}번 출구', { n: exit[2] }) });
+    } else if (leave) add(ko ? `${leave[1]} 밖으로 나가요` : M('{x}에서 나가요', { x: leave[1] }), { scene: 'exit' });
+    if (!i || board !== prevOff) add(walkStopText(at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
+    add(rideText, { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
   } else {
-    if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
-    else if (!i && way.walkStartM) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true });
+    if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
+    else if (!i && way.walkStartM) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true });
     // 갈아탈 역(내리는 역을 겸한다) → 노선과 행선지
     const change = i && offNamedNext(way, legs, i - 1);
     if (change) {
       const from = ko ? withYeok(prevOff, prevL) : stFull(bare(prevOff), prevL.id);
-      add(fitText12([M('{x}에서 갈아타요', { x: from }), `${from} 갈아타요`], from, '여기서 갈아타요'), { scene: 'transfer', station: at, toward: sign, c: L.text });
+      add(M('{x}에서 갈아타요', { x: from }), { scene: 'transfer', station: at, toward: sign, c: L.text });
     }
-    add(fitText12([...takes, M('{x} 타요', { x: ride })], ride, '타요'), { scene: i && !change ? 'transfer' : 'platform', station: at, toward: sign, c: L.text });
+    add(rideText, { scene: i && !change ? 'transfer' : 'platform', station: at, toward: sign, c: L.text });
   }
   const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, ars: leg.ars, place: leg.place };
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
     const not = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
-    if (not) add(ko ? fitText12([`${not[1]}행 타지 마세요`, `${not[1]}행은 안 돼요`, `${not[1]}행 안 돼요`], `${not[1]}행은`, '타지 마세요') : [sentence(w, leg.line)], { ...warn, toward: not[1], bound: true, stop: true });
-    else if (/^일반열차만 타세요/.test(w)) add([M('일반열차만 타세요')], warn);
-    else add([sentence(w, leg.line)], warn);
+    if (not) add(sentence(w, leg.line), { ...warn, toward: not[1], bound: true, stop: true });
+    else if (/^일반열차만 타세요/.test(w)) add(M('일반열차만 타세요'), warn);
+    else add(sentence(w, leg.line), warn);
   }
-  if (!offNamedNext(way, legs, i)) add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, ...offScene(way, legs, i), c: RED });
+  if (!offNamedNext(way, legs, i)) add(M('{x} 내려요', { x: place(leg.off) }), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, ...offScene(way, legs, i), c: RED });
   return out;
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.
@@ -297,21 +277,21 @@ function buildSteps(way, key) {
   const groups = legs.map((l, i) => legSteps(way, legs, i));
   const end = groups[groups.length - 1];
   if (way.exit && !L.bus) { // 보내는 사람이 출구 목록에서 고른 번호 하나. 주변 시설 이름은 보내지 않는다
-    const no = M('{n}번 출구', { n: way.exit.replace(/번\s*출구$|번$/, '') });
-    end.push({ lines: exitLines(withYeok(last.off, L), L, no), scene: 'exit', line: L, exitLabel: no, c: RED, home: key === 'back' });
+    const no = way.exit.replace(/번\s*출구$|번$/, '');
+    end.push({ text: exitText(withYeok(last.off, L), L, no), scene: 'exit', line: L, exitLabel: M('{n}번 출구', { n: no }), c: RED, home: key === 'back' });
   }
   const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
   if (walk) {
     const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
-    end.push({ lines: fitText12([ko ? `${to}${euro(to)} 걸어요` : M('{x}로 걸어요', { x: to })], to, '걸어서 가요'), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
+    end.push({ text: walk[2] ? walkStopText(to) : walkText(to), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
   }
   return groups;
 }
 function buildPanels(way, key) {
-  return buildSteps(way, key).flat().map((s, k) => ({ ...s, head: s.lines, num: k + 1, way: key }));
+  return buildSteps(way, key).flat().map((s, k) => ({ ...s, head: s.text, num: k + 1, way: key }));
 }
 function buildTexts(way, key) {
-  const lines = buildSteps(way, key).map(g => g.flatMap(s => s.lines).map(plainText));
+  const lines = buildSteps(way, key).map(g => g.map(s => plainText(s.text)));
   return { each: lines.flat(), all: lines.map(g => g.join('\n')).join('\n\n') };
 }
 
@@ -654,7 +634,7 @@ function renderSummary() {
       const L = LINE_BY_ID[l.line];
       const ride = L.bus ? T('{n}번 버스', { n: l.busNo }) : lineName(L, lang);
       const w = !L.bus && l.warn ? `<br><b class="sum-warn">${richHtml(esc(sentence(l.warn, l.line, lang)))}</b>` : '';
-      const dir = ko ? esc(dirText(l.dir)) : richHtml(esc(dirPhrase(l.dir, l.line, L.bus, lang)));
+      const to = destOf(l), dir = !to ? '' : ko ? esc(dirText(to)) : richHtml(esc(dirPhrase(to, l.line, L.bus, lang)));
       return `<li><span class="dot" style="background:${L.color}"></span>${st(boardOf(way, i), l.line)} → <b>${esc(ride)}</b> ${dir} → <b>${st(l.off, l.line)}</b> ${T('하차')}${w}</li>`;
     }).join('')}</ol>${way.walkEnd ? `<p class="small">${T('내려서')} ${richHtml(esc(sentence(way.walkEnd, way.legs[way.legs.length - 1].line, lang)))}</p>` : ''}</div>`;
   };

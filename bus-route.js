@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227i';
+  const DATA_V = '20261227m';
   let D = null;
   let loading = null;
 
@@ -420,7 +420,7 @@
       for (let k = end; k >= lo; k--) { const st = k !== next && stopAt(k) && f(nameAt(k)); if (st && !out.includes(st) && tells(f, st)) out.push(st); }
       return out;
     };
-    // 끝 이름이 길어 12글자에 안 들어갈 때 대신 쓸, 내릴 곳을 지나서 서는 역들
+    // 끝 이름이 길 때 대신 쓸, 내릴 곳을 지나서 서는 역들
     const near = [...ahead(hub, to + 1), ...ahead(any, to + 1)];
     if (r.turnGuess) { const st = ahead(hub, to)[0] || ahead(any, to)[0]; if (st) return { dest: [st], near }; }
     const last = destName(nameAt(end));
