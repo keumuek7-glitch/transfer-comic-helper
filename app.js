@@ -297,6 +297,10 @@ function buildPanels(way, key) {
       // 출구 번호를 아는 곳은 번호를 빨갛게 (정류장 이름은 바로 위 '타는 정류장'에 있어 뺀다)
       const ex = ko && /^(.+? [\d-]+번(?:이나 [\d-]+번)? 출구)로 나가 .+ 정류장(?:까지 약 (\d+)m 걸어요|으로 가요)$/.exec(leg.walkIn || '');
       const walkRuns = ex ? [{ t: ex[1], c: '#c0392b' }, { t: ex[2] ? `로 나가 ${ex[2]}m 걸어요` : '로 나가요', c: '#333' }] : walk ? [{ t: walk, c: '#333' }] : [];
+      if (leg.map) out.push({
+        scene: 'walk', line: L, map: leg.map, ars: leg.ars, busNo: leg.busNo, lineId: i > 0 ? legs[i - 1].line : leg.line,
+        head: runsT('{x} 타러 가는 길', { t: M('{n}번 버스', { n: leg.busNo }), c: L.text }),
+      });
       const s1 = [{ k: M('타는 정류장'), v: sh(leg.board || board) }];
       if (leg.next && leg.next !== leg.off) s1.push({ k: M('탄 다음 정류장'), v: sh(leg.next) });
       out.push({
