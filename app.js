@@ -118,7 +118,7 @@ document.addEventListener('click', e => {
   if (act === 'link') copyLink();
   if (act === 'bigShare') bigShareNext(b.dataset.way);
   if (act === 'seq') seqNext(b.dataset.kind);
-  if (act === 'allText') sendText(panelsMade.map(panelText).join('\n\n'), T('문자 내용 전체를 복사했어요. 붙여 넣어 보내세요.'));
+  if (act === 'allText') sendText(textsAll, T('문자 내용 전체를 복사했어요. 붙여 넣어 보내세요.'));
   if (act === 'bigSave') { const l = bigMade[b.dataset.way] || []; if (EMBEDDED) showPressSave(l.map(c => c.blob)); else { l.forEach((c, i) => setTimeout(() => downloadBlob(c.blob, c.file.name), 400 * i)); showPressSave(l.map(c => c.blob)); } }
   if (act === 'sms') sendSms(b.dataset.way);
   if (act === 'openExternal') openExternal();
@@ -376,20 +376,57 @@ async function bigShareNext(key) {
 }
 // 만화·문자 모두 왕복 컷을 한 번에 한 컷씩 차례로 보낸다
 let seqIdx = { comic: 0, text: 0 };
+let textsMade = [], textsAll = ''; // 문자 한 통씩 / 한꺼번에
+const seqCount = kind => (kind === 'text' ? textsMade : panelsMade).length;
 const flat = parts => (parts || []).map(x => x.t).join('');
-function panelText(p) {
-  const total = panelsMade.filter(q => q.way === p.way).length;
-  const out = [`[${M(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${total}] ${flat(p.head)}`];
-  if (p.scene === 'overview') out.push(p.stops.map(s => stFull(bare(s.name), s.at)).join(' → '));
-  if (flat(p.sub)) out.push(flat(p.sub));
-  // 만화에 작게 적힌 급행 정보(s)도 문자에 넣는다 (검수 12-07: 문자에서 급행/일반 정보가 빠짐)
-  if (p.strip && p.strip.length) out.push(p.strip.map(x => `${x.k} ${x.v}${x.r ? ` (${oneLine(x.r)})` : ''}${x.s ? `(${x.s})` : ''}`).join(' → '));
-  if (flat(p.hint)) out.push(flat(p.hint));
-  return plainText(out.join('\n'));
+// 문자는 만화와 따로 만든다: 한 번 타는 데 한 통, 꼭 필요한 것만 (사용자 요청 12-27 "필요 정보만 최대한 간략하게")
+// 타는 곳(버스는 나갈 출구) → 무엇을 타나 → 방면 → 어디 다음에 내리나. 타지 말 것 경고·급행 정보는 남긴다.
+// '오늘 갈 길'·'도착' 컷과 구간별 시간, 탄 다음 역은 넣지 않는다
+function shortWalk(s, lineId) {
+  if (!s) return '';
+  if (I18N.msg !== 'ko') return sentence(s, lineId);
+  return s.replace(/^내려서 /, '')
+    .replace(/( 출구로 나가) .+ 정류장까지 약 (\d+m 걸어요)$/, '$1 $2').replace(/( 출구로 )나가 .+ 정류장으로 가요$/, '$1나가요')
+    .replace(/^(.+?에서 나와) .+ 정류장까지 약 (\d+m 걸어요)$/, '$1 $2').replace(/^.+ 정류장에서 (.+ 정류장까지)/, '$1')
+    .replace('까지 약 ', '까지 ');
+}
+function buildTexts(way, key) {
+  const legs = way.legs.filter(l => l.off);
+  if (!legs.length || !way.start) return { each: [], all: '' };
+  const ko = I18N.msg === 'ko', time = wayTime(way);
+  const sh = window.BUS ? BUS.shortStop : (x => x);
+  const place = (n, L) => (L.bus ? sh(n) : ko ? withYeok(n, L) : stFull(bare(n), L.id));
+  const texts = legs.map((leg, i) => {
+    const L = LINE_BY_ID[leg.line], isLast = i === legs.length - 1;
+    const board = leg.board || (i === 0 ? way.start : legs[i - 1].off);
+    const lines = [shortWalk(leg.walkIn, leg.line)];
+    const ride = lineWithColor(L, I18N.msg, L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L));
+    lines.push(M(L.bus ? '{x} 정류장에서 {y} 타요' : '{x}에서 {y} 타요', { x: place(board, L), y: ride }));
+    if (leg.dir) lines.push(L.bus ? dirPhrase(sh(leg.dir), leg.line, true) : dirPhrase(leg.dir, leg.line, false));
+    if (leg.warn) lines.push(sentence(leg.warn, leg.line));
+    const off = place(leg.off, L), before = n => (L.bus ? sh(n) : ko ? bare(n) : stFull(bare(n), leg.line));
+    let get = leg.next && leg.next === leg.off ? M('바로 다음 {x}에서 내려요', { x: off })
+      : leg.prev ? M('{p} 다음 {x}에서 내려요', { p: before(leg.prev), x: off }) : M('{x}에서 내려요', { x: off });
+    if (!L.bus && leg.next !== leg.off) {
+      if (leg.nextEx && bare(leg.nextEx) === bare(leg.off)) get += ` (${M('급행은 바로 다음')})`;
+      else if (leg.prevEx) get += ` (${M('급행은 {x} 다음', { x: before(leg.prevEx) })})`;
+    }
+    lines.push(get);
+    if (isLast) {
+      if (way.exit) lines.push(M('{x}로 나가요', { x: M('{n}번 출구', { n: way.exit.replace(/번\s*출구$|번$/, '') }) }));
+      lines.push(shortWalk(way.walkEnd, leg.line), way.note);
+    }
+    return plainText(lines.filter(Boolean).join('\n'));
+  });
+  const name = M(key === 'go' ? '갈 때' : '올 때'), total = time ? M('총 약 {n}분', { n: time.total }) : '';
+  return {
+    each: texts.map((t, i) => `[${name}${texts.length > 1 ? ` ${i + 1}/${texts.length}` : ''}]${i === 0 && total ? ` ${total}` : ''}\n${t}`),
+    all: `[${name}]${total ? ` ${total}` : ''}\n${texts.map((t, i) => (texts.length > 1 ? `${i + 1}. ` : '') + t).join('\n')}`,
+  };
 }
 function seqLabel(kind) {
   const b = document.querySelector(`[data-act=seq][data-kind="${kind}"]`); if (!b) return;
-  const n = panelsMade.length, i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
+  const n = seqCount(kind), i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
   if (!n) { b.textContent = T(`${w} 한 컷씩 보내기`); return; }
   b.textContent = i >= n ? (I18N.ui === 'ko' ? `${w} ` : '') + T('{n}컷 다 보냈어요 (다시 보내려면 누르기)', { n }) : i === 0 ? T(`${w} 한 컷씩 보내기 ({i}/{n})`, { i: 1, n }) : T(`${w} 다음 컷 보내기 ({i}/{n})`, { i: i + 1, n });
   b.classList.toggle('done', i >= n);
@@ -405,11 +442,10 @@ async function sendText(text, pcMsg) {
   location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
 }
 async function seqNext(kind) {
-  const n = panelsMade.length; if (!n) return;
+  const n = seqCount(kind); if (!n) return;
   if (seqIdx[kind] >= n) { seqIdx[kind] = 0; seqLabel(kind); toast(T('첫 컷부터 다시 보낼 수 있어요.')); return; }
-  const p = panelsMade[seqIdx[kind]];
   if (kind === 'text') {
-    const text = panelText(p);
+    const text = textsMade[seqIdx[kind]];
     seqIdx[kind]++; seqLabel(kind);
     if (!IS_MOBILE) {
       try { await navigator.clipboard.writeText(text); toast(T('{n}번째 문자 내용을 복사했어요. 붙여 넣어 보내세요.', { n: seqIdx[kind] })); }
@@ -420,6 +456,7 @@ async function seqNext(kind) {
     location.href = (ios ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(text);
     return;
   }
+  const p = panelsMade[seqIdx[kind]];
   let sent = false;
   if (IS_MOBILE && !EMBEDDED && navigator.canShare && navigator.share) {
     try { if (navigator.canShare({ files: [p.file] })) { await navigator.share({ files: [p.file], title: `${M(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}` }); sent = true; } }
@@ -448,6 +485,8 @@ async function make(stay) {
   if (typeof renderExitPick === 'function') renderExitPick();
   FONT = canvasFont();
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
+  const texts = [buildTexts(state.go, 'go'), buildTexts(state.back, 'back')]; // buildPanels가 next·prev를 채운 뒤에
+  textsMade = texts.flatMap(t => t.each); textsAll = texts.map(t => t.all).filter(Boolean).join('\n\n');
   // 웹 글꼴은 글자 묶음별로 나눠 내려오므로, 만화에 실제로 쓰는 글자를 모두 넘겨 미리 받는다
   const sample = JSON.stringify(panelsMade) + Object.keys(MESSAGES).map(k => M(k)).join('');
   const families = [...new Set(['Noto Sans KR', FONT.split('"')[1]])];
