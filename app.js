@@ -157,28 +157,6 @@ function xferWord(n, lang = I18N.msg) {
 }
 function bare(name) { return (name || '').replace(/역$/, ''); }
 function dirText(d) { return /방면$/.test(d) ? d : d + ' 방면'; }
-// '{x} 타기' 처럼 색이 다른 조각을 가운데 끼운 글
-function runsT(key, run) {
-  const [a, b] = trIn(I18N.msg, key).split('{x}');
-  return [{ t: a }, run, { t: b }].filter(r => r.t);
-}
-
-// 첫 컷 방면: 갈아타는 역들 · 마지막 노선의 큰 역 · 마지막 노선 종점 (예: 도봉산·의정부·연천 방면)
-function overviewDir(legs) {
-  const lang = I18N.msg;
-  if (legs.length < 2) {
-    const dir = legs[0] && legs[0].dir ? (lang === 'ko' ? dirText(legs[0].dir) : dirPhrase(legs[0].dir, legs[0].line, LINE_BY_ID[legs[0].line].bus)) : '';
-    return M('한 번에 가요') + (dir ? ` · ${dir}` : '');
-  }
-  const lastLeg = legs[legs.length - 1];
-  const parts = (lastLeg.dir || '').split('·').filter(Boolean);
-  const names = legs.slice(0, -1).map(l => [bare(l.off), l.line]);
-  if (parts.length >= 3) names.push([parts[1], lastLeg.line]);
-  if (parts.length >= 2) names.push([parts[parts.length - 1].replace(/\s*방면$/, ''), lastLeg.line]);
-  const uniq = names.filter((x, i) => names.findIndex(y => y[0] === x[0]) === i);
-  if (lang === 'ko') return dirText(uniq.map(x => x[0]).join('·'));
-  return M('{x} 방면', { x: uniq.map(([n, id]) => stFull(n, id)).join(' · ') });
-}
 // 대략 걸리는 시간(사용자 요청 12-08). 시간표·실시간 자료가 없어 정거장 수로 어림한다. 기다리는 시간은 넣지 않는다.
 // 지하철 한 역 2분(역 사이가 먼 공항철도 4분·경춘선 3분·GTX-A 6분), 버스는 정류장 사이 거리로 어림(bus-route.js의 mins,
 // 없으면 한 정거장 2분), 지하철끼리 갈아타기 5분, 걷기 50m에 1분
@@ -210,147 +188,98 @@ function wayTime(way) {
 function timeParts(t) {
   return [t.subway ? M('지하철 약 {n}분', { n: t.subway }) : '', t.bus ? M('버스 약 {n}분', { n: t.bus }) : ''].filter(Boolean);
 }
-// 첫 컷에 넣는 줄: 총 약 N분 (지하철 약 N분 · 버스 약 N분)
-function timeRuns(t) {
-  const parts = timeParts(t);
-  return [{ t: M('총 약 {n}분', { n: t.total }), c: '#c0392b' }, { t: ` (${parts.length ? parts.join(' · ') + ', ' : ''}${M('기다리는 시간 빼고 어림')})`, c: '#333' }];
-}
-
-function buildPanels(way, key) {
-  const legs = way.legs.filter(l => l.off || l.dir);
+/* 안내 한 걸음씩: 만화 한 컷 = 문자 한 통 = 한 가지 안내 (사용자 요청 12-27 "꼭 필요한 정보만 12글자 이내로", 만화도 같게)
+   한국어는 띄어쓰기까지 12글자 이내. 긴 이름은 줄이지 않고, 문자는 다음 통으로 나누고 만화는 두 줄로 쓴다.
+   외국어는 역명 병기가 필요해 글자 수는 못 지키고 한 번에 한 가지만 지킨다.
+   색 이름·걷는 거리·시간·내리기 전 역은 넣지 않는다. 나갈 출구와 타지 말 것 경고는 남긴다 */
+const TEXT_MAX = 12;
+const textFits = s => I18N.msg !== 'ko' || [...s].length <= TEXT_MAX;
+// 12글자가 넘는 이름을 '.', 띄어쓰기, 괄호 앞에서 나누고, 없으면 12글자에서 나눈다
+function splitName(name) {
   const out = [];
-  const last = legs[legs.length - 1];
-  const destName = last ? last.off : '';
-  if (!legs.length || !way.start) return out;
-  const time = wayTime(way);
-  const minOf = leg => (time ? time.per[way.legs.indexOf(leg)] : 0);
-  // 구간이 2개 이하이면 첫 컷은 "오늘 가는 길 한눈에"
-  if (legs.length + 1 < 4) {
-    // at: 역번호를 찾을 노선(다음이 버스면 타고 온 지하철 노선)
-    const stops = [{ name: way.start, line: LINE_BY_ID[legs[0].line], at: legs[0].line }, ...legs.map((l, i) => ({ name: l.off, line: LINE_BY_ID[(legs[i + 1] || l).line], at: legs[i + 1] && !LINE_BY_ID[legs[i + 1].line].bus ? legs[i + 1].line : l.line }))];
-    out.push({
-      scene: 'overview', stops,
-      head: [{ t: M(key === 'go' ? '오늘 갈 길' : '집에 오는 길') + (legs.length > 1 ? ` (${xferWord(legs.length - 1)})` : '') }],
-      sub: [{ t: overviewDir(legs) }],
-      hint: time ? timeRuns(time) : [],
-    });
+  let rest = [...name];
+  while (rest.length > TEXT_MAX) {
+    let cut = TEXT_MAX;
+    for (let i = TEXT_MAX; i > 2; i--) if (/[.\s(]/.test(rest[i])) { cut = i; break; }
+    out.push(rest.slice(0, cut).join('')); rest = rest.slice(cut);
+    if (/[.\s]/.test(rest[0])) rest = rest.slice(1);
   }
-  legs.forEach((leg, i) => {
-    const L = LINE_BY_ID[leg.line];
-    const board = leg.board || (i === 0 ? way.start : legs[i - 1].off);
-    const isLast = i === legs.length - 1;
-    const ko = I18N.msg === 'ko';
-    // 지하철 역 칸: 동그라미 역번호 + 한글, 아랫줄 로마자
-    const stop = (k, name, extra) => ({ k: M(k), v: stBadge(bare(name), leg.line), r: stRoman(bare(name), leg.line), ...extra });
-    const express = ex => ({ s: !ex ? '' : bare(ex) === bare(leg.off) ? M('급행은 바로 내려요') : M('급행은 {x}', { x: stFull(bare(ex), leg.line) }) });
-    // 어르신용: 큰 제목 한 줄(무엇을 탈지) + 방면 한 줄 + 꼭 필요한 경고만
-    const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
-    const head = runsT(i === 0 ? '{x} 타기' : '{x} 갈아타기', { t: lineWithColor(L, I18N.msg, ride), c: L.text });
-    const min = minOf(leg);
-    const dirLabel = (d, isBus) => (ko ? dirText(d) : dirPhrase(d, leg.line, isBus));
-    const sub = leg.dir ? [{ t: dirLabel(leg.dir, L.bus) }] : [];
-    if (min && !L.bus) sub.push({ t: `${sub.length ? ' · ' : ''}${M('약 {n}분', { n: min })}`, c: '#1a5fb4' });
-    const warnText = sentence(leg.auto ? (leg.warn || '') : (leg.hint || ''), leg.line);
-    const hint = warnText ? [{ t: warnText, c: '#c0392b' }] : [];
-    // 역 ↔ 정류장 걷기 안내 (버스판)
-    // 버스에서 내려 역까지 걷는 안내는 앞 버스의 '타고 가요' 컷(내린 뒤, 지하철 타기 전)에 넣었다
-    const prevBus = i > 0 && LINE_BY_ID[legs[i - 1].line].bus && legs[i - 1].auto;
-    if (leg.walkIn && !(prevBus && !L.bus)) hint.unshift({ t: sentence(leg.walkIn, leg.line) + (warnText ? ' · ' : ''), c: '#333' });
-    const strip = [];
-    const auto = L.bus ? null : ROUTER.lineStops(leg.line, board, leg.off);
-    if (auto) Object.assign(leg, { next: auto.next, nextEx: auto.nextEx, prev: auto.prev, prevEx: auto.prevEx });
-    else if (!(L.bus && leg.auto)) { leg.next = ''; leg.nextEx = ''; leg.prev = ''; leg.prevEx = ''; }
-    if (L.bus && leg.auto && leg.next) {
-      // 버스: 탄 다음 정류장 → 내리기 전 정류장 → 내려요 (정류장 이름은 bare로 '역'을 떼지 않는다)
-      if (leg.next === leg.off) strip.push({ k: M('바로 다음 정류장에서 내려요!'), v: leg.off, off: true });
-      else {
-        const sh = window.BUS ? BUS.shortStop : (x => x);
-        strip.push({ k: M('탄 다음 정류장'), v: sh(leg.next) });
-        if (leg.prev && leg.prev !== leg.next) strip.push({ k: M('내리기 전 정류장'), v: sh(leg.prev) });
-        strip.push({ k: M('내려요!'), v: leg.off, off: true });
-      }
-    }
-    if (!leg.next && leg.off) strip.push(stop('내려요!', leg.off, { off: true }));
-    if (leg.next && !(L.bus && leg.auto)) {
-      if (!leg.off || leg.next === leg.off) strip.push(stop('바로 다음 역에서 내려요!', leg.next, { off: true }));
-      else {
-        if (leg.prev && leg.prev !== leg.next) strip.push(stop('탄 다음 역', leg.next, express(leg.nextEx)), stop('내리기 전 역', leg.prev, { s: leg.prevEx ? M('급행은 {x}', { x: stFull(bare(leg.prevEx), leg.line) }) : '' }));
-        else strip.push(stop('탄 다음 역', leg.next, express(leg.nextEx)));
-        strip.push(stop('내려요!', leg.off, { off: true }));
-      }
-    }
-    // 갈아타기 1번인 길의 첫 탑승 컷: 탄 다음 역 → 갈아타는 역
-    if (i === 0 && legs.length === 2 && !L.bus && leg.next && leg.off !== leg.next) {
-      strip.length = 0;
-      strip.push(stop('탄 다음 역', leg.next, { s: leg.nextEx ? M('급행은 {x}', { x: stFull(bare(leg.nextEx), leg.line) }) : '' }));
-      strip.push(stop('갈아타요!', leg.off, { off: true }));
-      // 이 컷의 목적지는 갈아타는 역: 마지막 '내리기 전 역'은 다음 컷에 나오므로 넣지 않는다
-    }
-    if (L.bus && leg.auto) {
-      // 버스는 한 컷에 넣으면 글자가 작아져서 두 컷으로 나눈다(사용자 요청 12-07)
-      // ① 타는 곳: 어느 정류장에서, 어느 방면, 탄 다음 정류장
-      // ② 내리는 곳: 내리기 직전 정류장 → 내리는 정류장 (몇 번째는 버스 번호처럼 읽혀 쓰지 않음)
-      const sh = window.BUS ? BUS.shortStop : (x => x);
-      const busName = lineWithColor(L, I18N.msg, M('{n}번 버스', { n: leg.busNo }));
-      const nextL = legs[i + 1] ? LINE_BY_ID[legs[i + 1].line] : null;
-      const walk = !leg.walkIn ? '' : !ko ? sentence(leg.walkIn, leg.line) : leg.walkIn.replace(/ 정류장까지 약 (\d+)m 걸어요$/, ' 정류장까지 $1m').replace(/^(.+?)에서 나와 .+ 정류장까지 (\d+m)$/, '$1에서 나와 $2 걸어요');
-      // 출구 번호를 아는 곳은 번호를 빨갛게 (정류장 이름은 바로 위 '타는 정류장'에 있어 뺀다)
-      const ex = ko && /^(.+? [\d-]+번(?:이나 [\d-]+번)? 출구)로 나가 .+ 정류장(?:까지 약 (\d+)m 걸어요|으로 가요)$/.exec(leg.walkIn || '');
-      const walkRuns = ex ? [{ t: ex[1], c: '#c0392b' }, { t: ex[2] ? `로 나가 ${ex[2]}m 걸어요` : '로 나가요', c: '#333' }] : walk ? [{ t: walk, c: '#333' }] : [];
-      if (leg.map) out.push({
-        scene: 'walk', line: L, map: leg.map, ars: leg.ars, busNo: leg.busNo, lineId: i > 0 ? legs[i - 1].line : leg.line,
-        head: runsT('{x} 타러 가는 길', { t: M('{n}번 버스', { n: leg.busNo }), c: L.text }),
-      });
-      const s1 = [{ k: M('타는 정류장'), v: sh(leg.board || board) }];
-      if (leg.next && leg.next !== leg.off) s1.push({ k: M('탄 다음 정류장'), v: sh(leg.next) });
-      out.push({
-        scene: 'bus', line: L, station: sh(leg.board || board), busNo: leg.busNo, strip: s1,
-        head: runsT('{x} 타는 곳', { t: busName, c: L.text }),
-        sub: [...(leg.dir ? [{ t: dirLabel(sh(leg.dir), true) }] : []), ...(min ? [{ t: `${leg.dir ? ' · ' : ''}${M('약 {n}분', { n: min })}`, c: '#1a5fb4' }] : [])],
-        hint: walkRuns,
-      });
-      const s2 = [];
-      if (leg.next === leg.off) s2.push({ k: M('바로 다음 정류장'), v: sh(leg.off), off: true });
-      else {
-        if (leg.prev) s2.push({ k: M('내리기 직전 정류장'), v: sh(leg.prev) });
-        s2.push({ k: M('내리는 정류장'), v: sh(leg.off), off: true });
-      }
-      out.push({
-        scene: 'bus', line: L, station: sh(leg.off), busNo: leg.busNo, strip: s2,
-        head: runsT('{x} 타고 가요', { t: busName, c: L.text }),
-        sub: [{ t: leg.prev && leg.prev !== leg.next && leg.next !== leg.off ? M('{x} 다음에 내려요', { x: sh(leg.prev) }) : M('바로 다음 정류장에서 내려요'), c: '#c0392b' }],
-        // 다음이 지하철이면: 내려서 역까지 걷는 길(지하철 타기 전에 알아야 함)
-        hint: nextL && !nextL.bus && legs[i + 1].walkIn ? [{ t: sentence(legs[i + 1].walkIn, legs[i + 1].line), c: '#333' }] : [],
-      });
-      return;
-    }
-    out.push({
-      scene: L.bus ? 'bus' : (i === 0 ? 'platform' : 'transfer'),
-      line: L, station: bare(board), busNo: leg.busNo, strip,
-      // 안내판 그림의 방면은 실제 안내판과 맞춰 보도록 한글 역 이름만 (번호·로마자는 위 큰 글에 있다)
-      dir: !leg.dir ? '' : ko ? dirText(leg.dir) : M('{x} 방면', { x: leg.dir.replace(/\s*방면$/, '') }),
-      head, sub, hint,
-    });
-  });
-  // 도착 컷
-  const lastL = LINE_BY_ID[last.line];
-  const home = key === 'back';
-  const place = way.place;
-  const exitNo = way.exit ? way.exit.replace(/번\s*출구$|번$/, '') : '';
-  const arrive = I18N.msg === 'ko' ? withYeok(destName, lastL) : lastL.bus ? destName : stFull(bare(destName), lastL.id);
-  out.push({
-    // 버스로 도착하면 지하철 출구 그림 대신 정류장 그림
-    scene: lastL.bus ? 'bus' : 'exit', busNo: last.busNo, line: lastL, station: lastL.bus ? destName : bare(destName), home,
-    exitLabel: way.exit ? M('{n}번 출구', { n: exitNo }) : M('나가는 곳'),
-    head: [{ t: M('{x} 도착!', { x: arrive }) }],
-    sub: way.exit ? runsT('{x}로 나가요', { t: M('{n}번 출구', { n: exitNo }), c: '#c0392b' })
-      : [{ t: lastL.bus ? M('천천히 내리세요') : M('"나가는 곳" 따라 나가요') }],
-    hint: [...(way.walkEnd ? [{ t: sentence(way.walkEnd, last.line) + (way.note ? ' · ' : ''), c: '#c0392b' }] : []), ...(way.note ? [{ t: way.note, c: '#333' }] : [])],
-  });
-  // 첫 컷이 '한눈에' 컷이 아니면(구간 3개 이상) 첫 컷 아래에 총 시간을 넣는다
-  if (time && out[0] && out[0].scene !== 'overview') out[0].hint = [...timeRuns(time), ...(out[0].hint.length ? [{ t: ' · ' }, ...out[0].hint] : [])];
-  out.forEach((p, k) => { p.num = k + 1; p.way = key; });
+  return [...out, rest.join('')].filter(Boolean);
+}
+// 앞에서부터 12글자에 드는 글을 고르고, 다 넘치면 이름과 뒷말을 나눈다
+function fitText12(cands, name, tail) {
+  const ok = cands.find(textFits);
+  return ok ? [ok] : [...splitName(name), tail].filter(Boolean);
+}
+const shortStopOf = n => (window.BUS ? BUS.shortStop(n) : n);
+const RED = '#c0392b';
+// 한 구간의 안내들: {lines: 12글자 이내 글들, c: 글자색, 그림에 쓰는 값...}
+function legSteps(way, legs, i) {
+  const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
+  const add = (lines, p) => out.push({ lines, line: L, busNo: leg.busNo, ...p });
+  const place = n => (L.bus ? shortStopOf(n) : ko ? withYeok(n, L) : stFull(bare(n), L.id));
+  const prevOff = i ? legs[i - 1].off : '', board = leg.board || prevOff || way.start;
+  const exit = /^(.+?) ([\d-]+)번(?:이나 ([\d-]+)번)? 출구로 나가 /.exec(leg.walkIn || '');
+  const leave = /^(.+?)에서 나와 /.exec(leg.walkIn || '');
+  const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
+  const rideText = M(i ? '{x} 갈아타요' : '{x} 타요', { x: ride });
+  const at = L.bus ? shortStopOf(board) : bare(board);
+  if (L.bus) {
+    // 나갈 출구 → 정류장(약도) → 버스 번호
+    if (exit) {
+      const [, st, a, b] = exit;
+      const no = M('{n}번 출구', { n: !b ? a : ko ? `${a}번이나 ${b}` : exitNos(`${a}번이나 ${b}`, I18N.msg) });
+      add(fitText12(b ? [no, `${a}·${b}번 출구`] : [`${st} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: b ? `${M('{n}번', { n: a })} · ${M('{n}번', { n: b })}` : M('{n}번 출구', { n: a }) });
+    } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
+    if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars } : { scene: 'bus', station: at, noBus: true });
+    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, c: L.text });
+  } else {
+    if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true });
+    const one = ko ? `${place(board)} ${rideText}` : M('{x}에서 {y} 타요', { x: place(board), y: ride });
+    add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, c: L.text });
+  }
+  const dir = (L.bus ? shortStopOf(leg.dir || '') : (leg.dir || '').split('·')[0]).replace(/\s*방면$/, ''); // 지하철은 승강장 안내판에 적힌 다음 역 하나만
+  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: dir };
+  if (dir) add(fitText12([dirPhrase(dir, leg.line, L.bus)], dir, '가는 방향'), dirScene);
+  for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
+    const no = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
+    if (no) add(ko ? fitText12([`${no[1]}행 타지 마세요`, `${no[1]}행은 안 돼요`, `${no[1]}행 안 돼요`], `${no[1]}행은`, '타지 마세요') : [sentence(w, leg.line)], { ...warn, toward: no[1], stop: true });
+    else if (/^일반열차만 타세요/.test(w)) add([M('일반열차만 타세요')], warn);
+    else add([sentence(w, leg.line)], warn);
+  }
+  add(fitText12([M('{x} 내려요', { x: place(leg.off) })], place(leg.off), '여기서 내려요'), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), c: RED });
   return out;
+}
+// 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다
+function buildSteps(way, key) {
+  const legs = way.legs.filter(l => l.off);
+  if (!legs.length || !way.start) return [];
+  const ko = I18N.msg === 'ko', last = legs[legs.length - 1], L = LINE_BY_ID[last.line];
+  const dest = L.bus ? shortStopOf(last.off) : ko ? withYeok(last.off, L) : stFull(bare(last.off), last.line);
+  const name = M(key === 'go' ? '갈 때' : '올 때');
+  const groups = legs.map((l, i) => legSteps(way, legs, i));
+  // at: 역번호를 찾을 노선(다음이 버스면 타고 온 지하철 노선)
+  const stops = [{ name: shortStopOf(way.start), line: LINE_BY_ID[legs[0].line], at: legs[0].line },
+    ...legs.map((l, i) => ({ name: LINE_BY_ID[l.line].bus ? shortStopOf(l.off) : l.off, line: LINE_BY_ID[(legs[i + 1] || l).line], at: legs[i + 1] && !LINE_BY_ID[legs[i + 1].line].bus ? legs[i + 1].line : l.line }))];
+  groups[0].unshift({ lines: [textFits(`${name} ${dest}`) ? `${name} ${dest}` : name], scene: 'overview', stops });
+  const end = groups[groups.length - 1];
+  if (way.exit) {
+    const no = M('{n}번 출구', { n: way.exit.replace(/번\s*출구$|번$/, '') });
+    end.push({ lines: [M('{x}로 나가요', { x: no })], scene: 'exit', line: L, exitLabel: no, c: RED, home: key === 'back' });
+  }
+  const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
+  if (walk) {
+    const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
+    end.push({ lines: fitText12([ko ? `${to}${euro(to)} 걸어요` : M('{x}로 걸어요', { x: to })], to, '걸어서 가요'), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true });
+  }
+  return groups;
+}
+function buildPanels(way, key) {
+  return buildSteps(way, key).flat().map((s, k) => ({ ...s, head: s.lines, num: k + 1, way: key }));
+}
+function buildTexts(way, key) {
+  const lines = buildSteps(way, key).map(g => g.flatMap(s => s.lines).map(plainText));
+  return { each: lines.flat(), all: lines.map(g => g.join('\n')).join('\n\n') };
 }
 
 let panelsMade = [];
@@ -380,54 +309,8 @@ async function bigShareNext(key) {
 }
 // 만화·문자 모두 왕복 컷을 한 번에 한 컷씩 차례로 보낸다
 let seqIdx = { comic: 0, text: 0 };
-let textsMade = [], textsAll = ''; // 문자 한 통씩 / 한꺼번에
+let textsMade = [], textsAll = ''; // 문자 한 통씩 / 한꺼번에(같은 글을 한 줄에 하나씩)
 const seqCount = kind => (kind === 'text' ? textsMade : panelsMade).length;
-const flat = parts => (parts || []).map(x => x.t).join('');
-// 문자는 만화와 따로 만든다: 한 번 타는 데 한 통, 꼭 필요한 것만 (사용자 요청 12-27 "필요 정보만 최대한 간략하게")
-// 타는 곳(버스는 나갈 출구) → 무엇을 타나 → 방면 → 어디 다음에 내리나. 타지 말 것 경고·급행 정보는 남긴다.
-// '오늘 갈 길'·'도착' 컷과 구간별 시간, 탄 다음 역은 넣지 않는다
-function shortWalk(s, lineId) {
-  if (!s) return '';
-  if (I18N.msg !== 'ko') return sentence(s, lineId);
-  return s.replace(/^내려서 /, '')
-    .replace(/( 출구로 나가) .+ 정류장까지 약 (\d+m 걸어요)$/, '$1 $2').replace(/( 출구로 )나가 .+ 정류장으로 가요$/, '$1나가요')
-    .replace(/^(.+?에서 나와) .+ 정류장까지 약 (\d+m 걸어요)$/, '$1 $2').replace(/^.+ 정류장에서 (.+ 정류장까지)/, '$1')
-    .replace('까지 약 ', '까지 ');
-}
-function buildTexts(way, key) {
-  const legs = way.legs.filter(l => l.off);
-  if (!legs.length || !way.start) return { each: [], all: '' };
-  const ko = I18N.msg === 'ko', time = wayTime(way);
-  const sh = window.BUS ? BUS.shortStop : (x => x);
-  const place = (n, L) => (L.bus ? sh(n) : ko ? withYeok(n, L) : stFull(bare(n), L.id));
-  const texts = legs.map((leg, i) => {
-    const L = LINE_BY_ID[leg.line], isLast = i === legs.length - 1;
-    const board = leg.board || (i === 0 ? way.start : legs[i - 1].off);
-    const lines = [shortWalk(leg.walkIn, leg.line)];
-    const ride = lineWithColor(L, I18N.msg, L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L));
-    lines.push(M(L.bus ? '{x} 정류장에서 {y} 타요' : '{x}에서 {y} 타요', { x: place(board, L), y: ride }));
-    if (leg.dir) lines.push(L.bus ? dirPhrase(sh(leg.dir), leg.line, true) : dirPhrase(leg.dir, leg.line, false));
-    if (leg.warn) lines.push(sentence(leg.warn, leg.line));
-    const off = place(leg.off, L), before = n => (L.bus ? sh(n) : ko ? bare(n) : stFull(bare(n), leg.line));
-    let get = leg.next && leg.next === leg.off ? M('바로 다음 {x}에서 내려요', { x: off })
-      : leg.prev ? M('{p} 다음 {x}에서 내려요', { p: before(leg.prev), x: off }) : M('{x}에서 내려요', { x: off });
-    if (!L.bus && leg.next !== leg.off) {
-      if (leg.nextEx && bare(leg.nextEx) === bare(leg.off)) get += ` (${M('급행은 바로 다음')})`;
-      else if (leg.prevEx) get += ` (${M('급행은 {x} 다음', { x: before(leg.prevEx) })})`;
-    }
-    lines.push(get);
-    if (isLast) {
-      if (way.exit) lines.push(M('{x}로 나가요', { x: M('{n}번 출구', { n: way.exit.replace(/번\s*출구$|번$/, '') }) }));
-      lines.push(shortWalk(way.walkEnd, leg.line), way.note);
-    }
-    return plainText(lines.filter(Boolean).join('\n'));
-  });
-  const name = M(key === 'go' ? '갈 때' : '올 때'), total = time ? M('총 약 {n}분', { n: time.total }) : '';
-  return {
-    each: texts.map((t, i) => `[${name}${texts.length > 1 ? ` ${i + 1}/${texts.length}` : ''}]${i === 0 && total ? ` ${total}` : ''}\n${t}`),
-    all: `[${name}]${total ? ` ${total}` : ''}\n${texts.map((t, i) => (texts.length > 1 ? `${i + 1}. ` : '') + t).join('\n')}`,
-  };
-}
 function seqLabel(kind) {
   const b = document.querySelector(`[data-act=seq][data-kind="${kind}"]`); if (!b) return;
   const n = seqCount(kind), i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
@@ -489,7 +372,7 @@ async function make(stay) {
   if (typeof renderExitPick === 'function') renderExitPick();
   FONT = canvasFont();
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
-  const texts = [buildTexts(state.go, 'go'), buildTexts(state.back, 'back')]; // buildPanels가 next·prev를 채운 뒤에
+  const texts = [buildTexts(state.go, 'go'), buildTexts(state.back, 'back')];
   textsMade = texts.flatMap(t => t.each); textsAll = texts.map(t => t.all).filter(Boolean).join('\n\n');
   // 웹 글꼴은 글자 묶음별로 나눠 내려오므로, 만화에 실제로 쓰는 글자를 모두 넘겨 미리 받는다
   const sample = JSON.stringify(panelsMade) + Object.keys(MESSAGES).map(k => M(k)).join('');
