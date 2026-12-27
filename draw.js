@@ -943,6 +943,10 @@ function askBubble(ctx, ask) {
   ctx.font = `900 ${small}px ${FONT}`; ctx.fillText(ask.to, x + 38, mid);
   ctx.font = `900 ${size}px ${FONT}`; ctx.fillText(say, x + 38 + tw + 20, mid, w - tw - 96);
 }
+// 컷 위쪽 설명의 바탕색: 갈 때 초록, 올 때 하늘색 (문자 미리보기 카드도 같은 색: style.css .txt-card)
+const WAY_BG = { go: '#a5e27c', back: '#93d6ff' };
+// 색 바탕에서 잘 보이도록 설명 글은 검정, 타지 말라는 주의만 진한 빨강
+const headColor = p => (p.warn ? '#a01208' : '#1b1b1b');
 function drawPanel(canvas, p) {
   const ctx = canvas.getContext('2d');
   canvas.width = W; canvas.height = H;
@@ -952,7 +956,7 @@ function drawPanel(canvas, p) {
   const headW = W - 70 - 60 - numW;
   // 한 줄에 크게 들어가면 한 줄, 아니면 띄어쓰기에서 나눠 두세 줄로 (글자를 줄이기보다 줄을 늘린다)
   // 두 줄 이상이면 '470번 버스(가좌역 방면) 타요'는 괄호 앞에서 나누고 괄호 안은 붙여 둔다
-  const runs = n => [{ t: n > 1 ? p.head.replace(/버스\((.+) 방면\)/, '버스 ($1\u00a0방면)') : p.head, c: p.c || '#1b1b1b' }];
+  const runs = n => [{ t: n > 1 ? p.head.replace(/버스\((.+) 방면\)/, '버스 ($1\u00a0방면)') : p.head, c: headColor(p) }];
   let head = null;
   for (const [max, min, n] of fl ? [[100, 64, 1], [84, 52, 2], [70, 40, 3]] : [[128, 88, 1], [104, 60, 2], [80, 44, 3]]) {
     head = layoutRuns(ctx, runs(n), headW, max, min, n, '900');
@@ -976,12 +980,7 @@ function drawPanel(canvas, p) {
   ctx.save(); ctx.translate(0, flat ? 0 : shift);
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
   ctx.restore();
-  // 글자 영역을 밝게
-  const gh = p.scene === 'bus' && p.place && !p.stop ? textBottom + 24 : Math.max(340, textBottom + 30); // 정류장 배치 그림은 이름판이 흐려지지 않게 글자까지만
-  const g = ctx.createLinearGradient(0, 0, 0, gh);
-  g.addColorStop(0, 'rgba(255,255,255,0.94)'); g.addColorStop(0.8, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  if (flat) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, p.mapTop); } // 약도는 글자에 가리지 않게 아래에 따로
-  else { ctx.fillStyle = g; ctx.fillRect(0, 0, W, gh); }
+  ctx.fillStyle = WAY_BG[p.way] || '#ffffff'; ctx.fillRect(0, 0, W, textBottom + 14);
   // 번호
   circle(ctx, 98, top + 48, 44, '#ffffff', 6);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 60px ${FONT}`;
