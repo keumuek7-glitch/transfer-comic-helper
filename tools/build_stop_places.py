@@ -11,6 +11,7 @@
 3. 인도에서 찻길 쪽으로 8m 넘게 떨어졌거나 찻길 안에 다른 정류장이 있으면 길 가운데인지 알 수 없어 뺀다. 걸어서는 횡단보도로만 나갈 수 있는 자리(길 가운데 정류장)는 횡단보도가 양쪽으로 나 있어야 하고, 길가 정류장은 왼쪽으로만 나 있어야 한다.
 4. 횡단보도는 시설 자료(OA-23081)와 15m 안에서 맞는 것만 쓴다.
 5. 출구(OpenStreetMap)와 다른 정류장은 자료 위치가 찻길 안으로 들어가면 뺀다.
+6. 길 가운데인지는 정류장 번호(뒤 세 자리가 100 미만이면 가운데)와도 맞아야 한다.
 결과: stops["지역+정류장 index"] = {h: 버스가 가는 방위각, l: 왼쪽 찻길 폭, r: 오른쪽 찻길 폭(길 가운데 정류장만), x: 횡단보도 앞뒤 위치들,
       s: 옆길 횡단보도 [앞, 길이, …], e: [[출구, 앞, 왼]…], o: [[정류장 번호, 앞, 왼]…]}
 """
@@ -18,7 +19,7 @@ import json, math, os, sys
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_exit_maps import Grid, Net, STOP_SNAP, bearing, line_near, norm, xy
+from build_exit_maps import Grid, Net, STOP_SNAP, bearing, line_near, median_no, norm, xy
 from build_stop_exits import ROOT, load
 
 SEE, FAR = 100, 150  # 그림에 넣는 앞뒤 거리, 찻길 폭을 재는 횡단보도까지 거리
@@ -74,9 +75,11 @@ def main():
         if not near:
             return '둘레에 걷는 길 없음'
         head = [(d[0] / n, d[1] / n) for d in dirs[i] for n in [math.hypot(*d)] if n > 20]
-        way, seen = None, False
+        way, seen, by_no = None, False, median_no(bus['stops'][i][3])
         for gap, link, q, *_ in near:  # 가까운 길부터, 버스가 가는 쪽과 나란한 길을 찾는다 (옆 골목 빼기)
             mid = net.island(link)  # 길 가운데 정류장은 자료에서 승강장이 횡단보도의 일부로 적힌 곳이 많다
+            if by_no is not None and mid != by_no:
+                continue
             u = axis(net.line[link], o) if mid or link not in net.cross else None
             if not u:
                 continue
@@ -93,7 +96,7 @@ def main():
         if not mid and 3 < side_m <= 13:  # 정류장 위치가 건물 쪽으로 밀려 적힌 곳: 인도까지 옮겨서 본다
             raw = loc
             loc = lambda p: (raw(p)[0], raw(p)[1] - side_m)
-        elif gap > CURB:
+        elif gap > (13 if mid and by_no else CURB):
             return '인도에서 떨어져 있어 길 가운데인지 모름'
         across, side = [], []
         for c in {c for c in net.grid.near(o, 3) if c in net.cross}:
