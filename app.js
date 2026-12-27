@@ -231,6 +231,22 @@ function offScene(way, legs, i) {
   if (back) return walkScene(back);
   return !next && legs[i].offSpot ? { scene: 'spot', spot: legs[i].offSpot } : {};
 }
+// 버스에서 내려 역으로 걸어가는 곳: 내리기와 걷기를 한 컷·한 통으로 (사용자 요청 12-27 "올때 3번과 4번 통합하여 한 장으로")
+// 돌려주는 값: {to: 역 이름, line, map} 또는 null
+function walkAfter(way, legs, i) {
+  const leg = legs[i], next = legs[i + 1];
+  if (!LINE_BY_ID[leg.line].bus) return null;
+  if (next) return !LINE_BY_ID[next.line].bus && /^내려서 /.test(next.walkIn || '') ? { to: bare(next.board || way.start), line: next.line, map: next.walkMap && next.walkMap.map } : null;
+  const m = /^(.+?)까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
+  return m && !/ 정류장$/.test(m[1]) ? { to: bare(m[1]), map: way.walkEndMap && way.walkEndMap.map } : null;
+}
+// 정류장과 역 이름이 같으면 이름은 한 번만
+function offWalkText(stop, { to, line, map }) {
+  const ko = I18N.msg === 'ko', name = ko ? withYeok(to, LINE_BY_ID[line] || {}) : stFull(to, line), same = bare(stop) === to;
+  if (same) return M(crosses(map) ? '{x} 내려서 횡단보도 건너가요' : '{x} 내려서 역으로 걸어가요', { x: ko ? stop : name });
+  return ko ? `${stop} 내려서 ${crosses(map) ? '횡단보도 건너 ' : ''}${name}${euro(name)} ${crosses(map) ? '' : '걸어'}가요`
+    : M(crosses(map) ? '{x} 내려서 횡단보도 건너 {y}로 가요' : '{x} 내려서 {y}로 걸어가요', { x: stop, y: name });
+}
 function legSteps(way, legs, i) {
   const leg = legs[i], L = LINE_BY_ID[leg.line], ko = I18N.msg === 'ko', out = [];
   const add = (text, p) => out.push({ text, line: L, busNo: leg.busNo, ...p });
@@ -259,7 +275,7 @@ function legSteps(way, legs, i) {
     if (!i || board !== prevOff) add(from1 ? walkStopText(at, from1, { r: from1.i }, at) : walkStopText(at, leg.map, leg.place, leg.map && leg.map.station), leg.map ? { scene: 'walk', map: leg.map, place: leg.place } : !i && leg.spot ? { scene: 'spot', board: true, spot: leg.spot, place: leg.place } : { scene: 'bus', station: at, noBus: true, place: leg.place });
     add(rideText, { scene: 'bus', station: at, onBus: sign, place: leg.place, c: L.text });
   } else {
-    if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board), leg.walkMap && leg.walkMap.map), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
+    if (/^내려서 /.test(leg.walkIn || '') && !(i && walkAfter(way, legs, i - 1))) add(walkText(place(board), leg.walkMap && leg.walkMap.map), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     else if (!i && way.walkStartM) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true });
     // 갈아탈 역(내리는 역을 겸한다) → 노선과 행선지
     const change = i && offNamedNext(way, legs, i - 1);
@@ -276,7 +292,8 @@ function legSteps(way, legs, i) {
     else if (/^일반열차만 타세요/.test(w)) add(M('일반열차만 타세요'), warn);
     else add(sentence(w, leg.line), warn);
   }
-  if (!offNamedNext(way, legs, i)) add(M('{x} 내려요', { x: place(leg.off) }), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), place: leg.offPlace, ...offScene(way, legs, i), c: RED });
+  const goOn = walkAfter(way, legs, i);
+  if (!offNamedNext(way, legs, i)) add(goOn ? offWalkText(place(leg.off), goOn) : M('{x} 내려요', { x: place(leg.off) }), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), place: leg.offPlace, ...offScene(way, legs, i), c: RED });
   return out;
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.
@@ -292,7 +309,7 @@ function buildSteps(way, key) {
     end.push({ text: exitText(withYeok(last.off, L), L, no), scene: 'exit', line: L, exitLabel: M('{n}번 출구', { n: no }), c: RED, home: key === 'back' });
   }
   const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
-  if (walk) {
+  if (walk && !walkAfter(way, legs, legs.length - 1)) {
     const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
     end.push({ text: walk[2] ? walkStopText(to) : walkText(to, way.walkEndMap && way.walkEndMap.map), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
   }
