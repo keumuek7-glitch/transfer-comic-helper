@@ -511,7 +511,7 @@ function sceneStopPlace(ctx, d) {
   limb(ctx, [[gx, gy], [gx, 470], [px, sy + sh]], 12, '#7c8389');
   rr(ctx, sx, sy, sw, sh, 14); fillStroke(ctx, sc, 5);
   ctx.fillStyle = isLight(sc) ? '#222' : '#fff';
-  const rows = [!d.noBus && [d.busNo || M('버스'), 62], [d.station, d.noBus ? 76 : 50], d.ars && [arsText(d.ars), 40]].filter(Boolean);
+  const rows = d.toward ? [[d.busNo || M('버스'), 62], [d.bound ? M('{x}행', { x: d.toward }) : M('{x} 방면', { x: d.toward }), 76]] : [!d.noBus && [d.busNo || M('버스'), 62], [d.station, d.noBus ? 76 : 50], d.ars && [arsText(d.ars), 40]].filter(Boolean);
   let y = sy + (sh - rows.reduce((a, q) => a + q[1] * 1.04, 0)) / 2;
   rows.forEach(([t, fs]) => { fitText(ctx, t, sx + sw / 2, y + fs * 0.54, sw - 28, fs, '900'); y += fs * 1.04; });
   drawAttendant(ctx, gx + u * 70, 842, 0.56, u);
@@ -542,7 +542,7 @@ function mapCredit(ctx) {
 }
 
 function sceneBus(ctx, d) {
-  if (d.place && !d.toward) return sceneStopPlace(ctx, d);
+  if (d.place && !d.stop) return sceneStopPlace(ctx, d);
   const line = d.line;
   // 하늘, 건물, 도로
   const g = ctx.createLinearGradient(0, 0, 0, 600);
@@ -767,7 +767,7 @@ function drawPanel(canvas, p) {
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
   ctx.restore();
   // 글자 영역을 밝게
-  const gh = p.scene === 'bus' && p.place && !p.toward ? textBottom + 24 : Math.max(340, textBottom + 30); // 정류장 배치 그림은 이름판이 흐려지지 않게 글자까지만
+  const gh = p.scene === 'bus' && p.place && !p.stop ? textBottom + 24 : Math.max(340, textBottom + 30); // 정류장 배치 그림은 이름판이 흐려지지 않게 글자까지만
   const g = ctx.createLinearGradient(0, 0, 0, gh);
   g.addColorStop(0, 'rgba(255,255,255,0.94)'); g.addColorStop(0.8, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   if (p.scene === 'walk') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, p.mapTop); } // 약도는 글자에 가리지 않게 아래에 따로

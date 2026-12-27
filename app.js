@@ -226,8 +226,10 @@ function legSteps(way, legs, i) {
   const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
   const rideText = M(i ? '{x} 갈아타요' : '{x} 타요', { x: ride });
   const at = L.bus ? shortStopOf(board) : bare(board);
-  // 다음 역·정류장(방면)은 따로 알리지 않고, 타는 그림의 안내판에만 적는다 (사용자 요청 12-27 "다음 역 알리는 문자 만화도 삭제")
-  const dir = (L.bus ? shortStopOf(leg.dir || '') : (leg.dir || '').split('·')[0]).replace(/\s*방면$/, ''); // 지하철은 승강장 안내판에 적힌 다음 역 하나만
+  // 방면은 행선지(종점·큰 역)만. 다음 역·정류장 이름은 쓰지 않는다 (사용자 요청 12-27 "다음 역 알리는 문자 만화도 삭제", "행선지는 남겨야지")
+  const dests = leg.dest || [];
+  const dir = textFits(`${dests.join('·')} 방면`) ? dests.join('·') : dests[dests.length - 1];
+  const sign = ko ? dir : dests[dests.length - 1]; // 외국어 안내판은 이름 하나만(역 이름을 두 가지로 적어 길다)
   if (L.bus) {
     // 나갈 출구 → 정류장(약도) → 버스 번호
     if (exit) {
@@ -235,13 +237,14 @@ function legSteps(way, legs, i) {
       add(fitText12([`${exit[1]} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: no });
     } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
     if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
-    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: dir, ars: leg.ars, place: leg.place, others: true, c: L.text });
+    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
   } else {
     if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     const one = ko ? `${place(board)} ${rideText}` : M('{x}에서 {y} 타요', { x: place(board), y: ride });
-    add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, toward: dir, c: L.text });
+    add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, toward: sign, c: L.text });
   }
-  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: dir };
+  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, ars: leg.ars, place: leg.place };
+  if (dir) add(fitText12([M('{x} 방면', { x: ko ? dir : dests.map(n => (L.bus ? n : stFull(n, leg.line))).join(' · ') })], dir, '가는 방향'), dirScene);
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
     const no = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
     if (no) add(ko ? fitText12([`${no[1]}행 타지 마세요`, `${no[1]}행은 안 돼요`, `${no[1]}행 안 돼요`], `${no[1]}행은`, '타지 마세요') : [sentence(w, leg.line)], { ...warn, toward: no[1], bound: true, stop: true });
