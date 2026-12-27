@@ -10,3 +10,4 @@
 - 번역(`messages.js`)은 원어민 확인 전입니다.
 - 역번호·로마자: `station-codes.js` (원본 `data/i18n/`, 생성 `python3 tools/build_station_codes.py`, 서울 열린데이터광장 OA-15442)
 - 버스로 갈아탈 때의 출구 번호: `data/bus/stop-exits.json` (생성 `python3 tools/build_stop_exits.py`). 출구 위치는 © OpenStreetMap contributors, 이 파일과 `tools/source/subway-entrances-osm.json`은 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). 서울과 바로 옆 지역 위주이고, 확실하지 않은 정류장은 번호 없이 예전 문장이 나옵니다.
+- 출구에서 정류장까지 약도: `data/bus/exit-maps.json` (생성 `python3 tools/build_exit_maps.py <자료 폴더>`). 걷는 길·횡단보도는 서울 열린데이터광장 [OA-21208](https://data.seoul.go.kr/dataList/OA-21208/S/1/datasetView.do)·OA-21209·OA-23081(2026-12-27 받음), 출구 위치는 © OpenStreetMap contributors([ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). 자료끼리 맞지 않는 곳은 약도 없이 글 안내만 나옵니다(기준은 파일 맨 위). 현장 확인은 하지 않았습니다.
