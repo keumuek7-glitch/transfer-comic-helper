@@ -254,7 +254,9 @@ function legSteps(way, legs, i) {
     if (exit) {
       add(exitText(exit[1], prevL, exit[2]), { scene: 'exit', c: RED, exitLabel: M('{n}번 출구', { n: exit[2] }) });
     } else if (leave) add(ko ? `${leave[1]} 밖으로 나가요` : M('{x}에서 나가요', { x: leave[1] }), { scene: 'exit' });
-    if (!i || board !== prevOff) add(walkStopText(at, leg.map, leg.place, leg.map && leg.map.station), leg.map ? { scene: 'walk', map: leg.map, place: leg.place } : !i && leg.spot ? { scene: 'spot', board: true, spot: leg.spot, place: leg.place } : { scene: 'bus', station: at, noBus: true, place: leg.place });
+    // 첫 정류장이 병원 등의 앞이면 거기서 나오는 길도 약도로 확인된다 (spot.w)
+    const out1 = !i && !leg.map && leg.spot && leg.spot.w, from1 = out1 && { e: [['', [], out1[1]]], i: leg.spot.r === 'm' };
+    if (!i || board !== prevOff) add(from1 ? walkStopText(at, from1, { r: from1.i }, at) : walkStopText(at, leg.map, leg.place, leg.map && leg.map.station), leg.map ? { scene: 'walk', map: leg.map, place: leg.place } : !i && leg.spot ? { scene: 'spot', board: true, spot: leg.spot, place: leg.place } : { scene: 'bus', station: at, noBus: true, place: leg.place });
     add(rideText, { scene: 'bus', station: at, onBus: sign, place: leg.place, c: L.text });
   } else {
     if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board), leg.walkMap && leg.walkMap.map), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
