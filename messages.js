@@ -37,7 +37,8 @@ const MESSAGES = {
   '내리기 직전 정류장': ['降りる直前の停留所', 'Stop before yours', '下车前一站'], '내리는 정류장': ['降りる停留所', 'Your stop', '下车站'],
   // 문자(한 통에 한 가지)
   '{x}에서 {y} 타요': ['{x}で{y}に乗ります', 'At {x}, take {y}', '在{x}乘坐{y}'],
-  '{x} 타요': ['{x}に乗ります', 'Take {x}', '乘坐{x}'], '{x} 갈아타요': ['{x}に乗り換え', 'Change to {x}', '换乘{x}'],
+  '{x} 타요': ['{x}に乗ります', 'Take {x}', '乘坐{x}'], '{x}에서 갈아타요': ['{x}で乗り換えます', 'Change at {x}', '在{x}换乘'], '{y} {x} 방면 타요': ['{x}方面の{y}に乗ります', 'Take {y} toward {x}', '乘坐开往{x}方向的{y}'],
+  '{x} 갈아타요': ['{x}に乗り換え', 'Change to {x}', '换乘{x}'],
   '{x} 정류장': ['停留所「{x}」', 'Stop "{x}"', '“{x}”车站'], '{x} 내려요': ['{x}で降ります', 'Get off at {x}', '在{x}下车'],
   '{x}에서 나가요': ['{x}を出ます', 'Leave {x}', '出{x}'], '{x}로 걸어요': ['{x}まで歩きます', 'Walk to {x}', '步行到{x}'],
   '대강 그린 그림 · 서울시, © OpenStreetMap contributors': ['略図 · ソウル市, © OpenStreetMap contributors', 'Rough map · Seoul City, © OpenStreetMap contributors', '示意图 · 首尔市, © OpenStreetMap contributors'],

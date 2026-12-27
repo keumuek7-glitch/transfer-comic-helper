@@ -340,7 +340,7 @@
         // 서울은 회차 지점이 추정값이라 끝 정류장을 말하지 않고 다음 정류장만 쓴다(틀린 방면 안내 방지)
         const turnName = !r.turnGuess && endIdx > l.to ? name(endIdx) : '';
         out.push({
-          dest: busDest(r, l.from, l.to, nx),
+          ...busDest(r, l.from, l.to, nx),
           mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, place: D.stops[r.seq[l.from]].place, offPlace: D.stops[r.seq[l.to]].place, offArs: D.stops[r.seq[l.to]].ars, others: otherStops(r, l.from),
           next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n, mins: Math.round(mins),
@@ -404,18 +404,21 @@
     const nameAt = k => D.stops[r.seq[k]].name, stopAt = k => !D.stops[r.seq[k]].noStop;
     let end = r.turn > from ? r.turn : r.seq.length - 1;
     while (end > from && !stopAt(end)) end--;
-    if (end <= from) return [];
+    if (end <= from) return { dest: [], near: [] };
     const here = nameAt(from), other = r.seq.map((_, k) => k).filter(k => k !== from && nameAt(k) === here);
     // 반대쪽 정류장 j에서 타도 앞에 같은 곳이 있으면 안 된다
     const tells = (f, v) => !other.some(j => r.seq.some((_, k) => k > j && (j > from || k < from) && f(nameAt(k)) === v));
-    if (r.turnGuess) for (const f of [n => stationIn(n, R.HUBS), n => stationIn(n, STATION_NAMES)]) {
-      for (let k = end; k >= to; k--) {
-        const st = k !== next && stopAt(k) && f(nameAt(k));
-        if (st && tells(f, st)) return [st];
-      }
-    }
+    const hub = n => stationIn(n, R.HUBS), any = n => stationIn(n, STATION_NAMES);
+    const ahead = (f, lo) => { // lo 정류장부터 끝까지 지나는 역, 먼 곳부터
+      const out = [];
+      for (let k = end; k >= lo; k--) { const st = k !== next && stopAt(k) && f(nameAt(k)); if (st && !out.includes(st) && tells(f, st)) out.push(st); }
+      return out;
+    };
+    // 끝 이름이 길어 12글자에 안 들어갈 때 대신 쓸, 내릴 곳을 지나서 서는 역들
+    const near = [...ahead(hub, to + 1), ...ahead(any, to + 1)];
+    if (r.turnGuess) { const st = ahead(hub, to)[0] || ahead(any, to)[0]; if (st) return { dest: [st], near }; }
     const last = destName(nameAt(end));
-    return last && tells(destName, last) ? [last] : [];
+    return { dest: last && tells(destName, last) ? [last] : [], near };
   }
   const STATION_NAMES = new Set(Object.values(R.ST).map(s => s.name));
   // 정류장 이름에 든 지하철역 (예: 강남역12번출구 → 강남역)
@@ -455,7 +458,7 @@
       }
       // 버스
       const leg = {
-        line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, next: l.next, prev: l.prev,
+        line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, near: l.near, next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
         place: l.place, offPlace: l.offPlace, offArs: l.offArs || '',
         hint: l.hint, warn: '',
