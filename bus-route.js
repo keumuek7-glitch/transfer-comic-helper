@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227r';
+  const DATA_V = '20261227s';
   let D = null;
   let loading = null;
 
