@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227s';
+  const DATA_V = '20261227u';
   let D = null;
   let loading = null;
 
@@ -426,6 +426,12 @@
       if (both) { use(a, both.p); use(b, both.q); }
     }
   }
+  // 배치 자료의 방향과 이 노선의 앞뒤 정류장이 어긋나면(돌아 나가는 곳) 약도에 버스를 그리지 않는다
+  const facing = (p, go) => {
+    if (!p || !p.r || !go) return p;
+    const a = p.h * Math.PI / 180;
+    return Math.sin(a) * go[0] + Math.cos(a) * go[1] < 0.3 * Math.hypot(...go) ? { ...p, turn: true } : p;
+  };
   // 버스에서 내려 역으로 걷는 길: 같은 약도를 거꾸로 쓴다
   // 버스가 두 정류장 사이를 가는 쪽 [동, 북] m
   const heading = (r, a, b) => { const p = D.stops[r.seq[a]], q = D.stops[r.seq[b]]; return p && q && p.lat && q.lat ? [(q.lon - p.lon) * 0.882, (q.lat - p.lat) * 1.11] : null; };
@@ -446,7 +452,7 @@
   }
   const mapPlace = (m, go) => (m && m.i ? midPlace(bestExit(m)[2].slice(-1)[0], go) : null);
   const spotPlace = (s, go) => (s && s.r === 'm' && s.w ? midPlace(s.w[1][0], go) : null);
-  const backWalk = (w, bus) => (w.map && bus && bus.mode === 'bus' ? { map: { ...w.map, e: [bestExit(w.map)], station: w.station, others: [], back: true }, ars: bus.offArs || '', place: bus.offPlace || mapPlace(w.map, bus.offGo), busNo: bus.busNo, lineId: busType(bus.reg, bus.busNo, bus.type) } : null);
+  const backWalk = (w, bus) => (w.map && bus && bus.mode === 'bus' ? { map: { ...w.map, e: [bestExit(w.map)], station: w.station, others: [], back: true }, ars: bus.offArs || '', place: facing(bus.offPlace, bus.offGo) || mapPlace(w.map, bus.offGo), busNo: bus.busNo, lineId: busType(bus.reg, bus.busNo, bus.type) } : null);
   // 버스 행선지(만화·문자에 쓰는 방면): 가는 쪽 끝 정류장(회차 전에 타면 회차 정류장, 지나서 타면 종점).
   // 서울은 회차 정류장이 추정값이라, 내릴 곳부터 그 끝까지 실제로 서는 지하철역(큰 역 먼저, 가장 먼 곳)을 앞세운다.
   // 길 건너 반대쪽 버스도 회차하기 전에 그곳에 가면 방향을 가려 주지 못하므로 쓰지 않는다. 쓸 것이 없으면 [](방면을 말하지 않는다)
@@ -511,7 +517,7 @@
       const leg = {
         line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, near: l.near, next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
-        place: l.place || spotPlace(l.spot, l.go) || mapPlace(walkBefore && walkBefore.map, l.go), offPlace: l.offPlace || spotPlace(l.offSpot, l.offGo), offArs: l.offArs || '', offSpot: l.offSpot, spot: l.spot,
+        place: facing(l.place, l.go) || spotPlace(l.spot, l.go) || mapPlace(walkBefore && walkBefore.map, l.go), offPlace: facing(l.offPlace, l.offGo) || spotPlace(l.offSpot, l.offGo), offArs: l.offArs || '', offSpot: l.offSpot, spot: l.spot,
         hint: l.hint, warn: '',
       };
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
