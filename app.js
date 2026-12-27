@@ -224,6 +224,8 @@ function legSteps(way, legs, i) {
   const ride = L.bus ? (leg.busNo ? M('{n}번 버스', { n: leg.busNo }) : M('버스')) : lineName(L);
   const rideText = M(i ? '{x} 갈아타요' : '{x} 타요', { x: ride });
   const at = L.bus ? shortStopOf(board) : bare(board);
+  // 다음 역·정류장(방면)은 따로 알리지 않고, 타는 그림의 안내판에만 적는다 (사용자 요청 12-27 "다음 역 알리는 문자 만화도 삭제")
+  const dir = (L.bus ? shortStopOf(leg.dir || '') : (leg.dir || '').split('·')[0]).replace(/\s*방면$/, ''); // 지하철은 승강장 안내판에 적힌 다음 역 하나만
   if (L.bus) {
     // 나갈 출구 → 정류장(약도) → 버스 번호
     if (exit) {
@@ -231,18 +233,16 @@ function legSteps(way, legs, i) {
       add(fitText12([`${exit[1]} ${no}`, no]), { scene: 'exit', c: RED, exitLabel: no });
     } else if (leave) add(fitText12([M('{x}에서 나가요', { x: leave[1] })], leave[1], '밖으로 나가요'), { scene: 'exit' });
     if (!i || board !== prevOff) add(fitText12([M('{x} 정류장', { x: at })], at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars } : { scene: 'bus', station: at, noBus: true });
-    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, c: L.text });
+    add(fitText12([rideText, `${leg.busNo}번 ${i ? '갈아타요' : '타요'}`], `${leg.busNo}번`, i ? '갈아타요' : '타요'), { scene: 'bus', station: at, onBus: dir, c: L.text });
   } else {
     if (/^내려서 /.test(leg.walkIn || '')) add(fitText12([ko ? `${place(board)}으로 걸어요` : M('{x}로 걸어요', { x: place(board) })], place(board), '걸어서 가요'), { scene: 'bus', noBus: true, station: at, walkTo: true });
     const one = ko ? `${place(board)} ${rideText}` : M('{x}에서 {y} 타요', { x: place(board), y: ride });
-    add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, c: L.text });
+    add(i ? [rideText] : textFits(one) ? [one] : [place(board), rideText], { scene: i ? 'transfer' : 'platform', station: at, toward: dir, c: L.text });
   }
-  const dir = (L.bus ? shortStopOf(leg.dir || '') : (leg.dir || '').split('·')[0]).replace(/\s*방면$/, ''); // 지하철은 승강장 안내판에 적힌 다음 역 하나만
   const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: dir };
-  if (dir) add(fitText12([dirPhrase(dir, leg.line, L.bus)], dir, '가는 방향'), dirScene);
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
     const no = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
-    if (no) add(ko ? fitText12([`${no[1]}행 타지 마세요`, `${no[1]}행은 안 돼요`, `${no[1]}행 안 돼요`], `${no[1]}행은`, '타지 마세요') : [sentence(w, leg.line)], { ...warn, toward: no[1], stop: true });
+    if (no) add(ko ? fitText12([`${no[1]}행 타지 마세요`, `${no[1]}행은 안 돼요`, `${no[1]}행 안 돼요`], `${no[1]}행은`, '타지 마세요') : [sentence(w, leg.line)], { ...warn, toward: no[1], bound: true, stop: true });
     else if (/^일반열차만 타세요/.test(w)) add([M('일반열차만 타세요')], warn);
     else add([sentence(w, leg.line)], warn);
   }
