@@ -114,7 +114,7 @@
     let guard = 0;
     while (guard++ < 300) {
       seen.add(id); path.push(id);
-      const nbs = [...(ADJ[key(line, id)] || [])].filter(v => v !== prevId);
+      const nbs = [...(ADJ[key(line, id)] || [])].filter(v => v !== prevId && !changeSet.has(`${line}|${id}|${prevId}|${v}`)); // 열차가 이어지지 않는 갈래(2호선 지선 → 본선 등)는 뺀다
       if (!nbs.length) return id;
       const fresh = nbs.filter(v => !seen.has(v));
       if (!fresh.length) return null; // 순환선
@@ -123,6 +123,7 @@
     }
     return null;
   }
+  const L6_LOOP = new Set(['응암', '역촌', '불광', '독바위', '연신내', '구산']);
   // 급행·직통 열차가 있지만 정차역 자료를 넣지 않은 노선
   const HAS_EXPRESS = ['L1', 'L4', 'SU', 'GJ', 'GC', 'AR'];
   function name(id, line) { const s = ST[id]; return (line && s.names[line]) || s.name; }
@@ -167,16 +168,21 @@
       const end = terminus(L, st[st.length - 2], off, after);
       const endName = end ? name(end, L) : '';
       let dir = name(next, L);
+      const ahead = [...st.slice(2), ...after.slice(1)].map(x => name(x, L));
+      // 행선지(만화·문자에 쓰는 방면): 종점, 낯선 종점이면 큰 역도. 순환선은 종점이 없어 가는 방향에서 가장 가까운 큰 역(다음 역 제외)
+      let dest = [endName || ahead.find(nm => HUBS.has(nm) && nm !== dir)].filter(Boolean);
       if (endName && endName !== dir) {
         // 낯선 종점이면 가는 방향에서 가장 가까운 큰 역을 하나 끼운다 (예: 망월사·의정부·연천)
         let hub = '';
         if (!KNOWN_END.has(endName)) {
-          const ahead = [...st.slice(2), ...after.slice(1)].map(x => name(x, L));
           hub = ahead.find(nm => HUBS.has(nm) && nm !== endName) || '';
         }
+        if (hub) dest = [hub, endName];
         dir = hub ? `${dir}·${hub}·${endName}` : `${dir}·${endName}`;
       }
-      return { line: L, busNo: '', dir, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), count: n, hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
+      // 6호선 서쪽 끝은 한 방향으로 도는 고리(응암순환)라, 고리 밖에서 타면 행선지는 응암
+      if (L === 'L6' && (!endName || L6_LOOP.has(name(off, L))) && !L6_LOOP.has(name(board, L))) dest = ['응암'];
+      return { line: L, busNo: '', dir, dest, next: name(next, L), nextEx, prev, prevEx, off: name(off, L), count: n, hint: hints.join(' · '), warn: warns.join(' · '), auto: true };
     });
   }
 
@@ -212,5 +218,5 @@
     const leg = toLegs([{ line, stations: st }])[0];
     return { next: leg.next, nextEx: leg.nextEx, prev: leg.prev, prevEx: leg.prevEx, count: st.length - 1 };
   }
-  window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, name, ADJ, changeSet, key, parse, COST: { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } };
+  window.ROUTER = { find, toLegs, lookup, lineStops, LABELS, ST, HUBS, name, ADJ, changeSet, key, parse, COST: { STOP, TRANSFER, SAME_LINE_CHANGE, STOP_BY_LINE } };
 })();

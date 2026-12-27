@@ -338,6 +338,7 @@
         // 서울은 회차 지점이 추정값이라 끝 정류장을 말하지 않고 다음 정류장만 쓴다(틀린 방면 안내 방지)
         const turnName = !r.turnGuess && endIdx > l.to ? name(endIdx) : '';
         out.push({
+          dest: busDest(r, l.from, l.to, nx),
           mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
           board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, others: otherStops(r, l.from),
           next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n, mins: Math.round(mins),
@@ -390,6 +391,37 @@
   }
   // 약도 길 [x, y, x, y, ...]의 길이
   const pathLen = p => { let d = 0; for (let i = 2; i < p.length; i += 2) d += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return d; };
+  // 버스 행선지(만화·문자에 쓰는 방면): 가는 쪽 끝 정류장(회차 전에 타면 회차 정류장, 지나서 타면 종점).
+  // 서울은 회차 정류장이 추정값이라, 내릴 곳부터 그 끝까지 실제로 서는 지하철역(큰 역 먼저, 가장 먼 곳)을 앞세운다.
+  // 길 건너 반대쪽 버스도 회차하기 전에 그곳에 가면 방향을 가려 주지 못하므로 쓰지 않는다. 쓸 것이 없으면 [](방면을 말하지 않는다)
+  function busDest(r, from, to, next) {
+    const nameAt = k => D.stops[r.seq[k]].name, stopAt = k => !D.stops[r.seq[k]].noStop;
+    let end = r.turn > from ? r.turn : r.seq.length - 1;
+    while (end > from && !stopAt(end)) end--;
+    if (end <= from) return [];
+    const here = nameAt(from), other = r.seq.map((_, k) => k).filter(k => k !== from && nameAt(k) === here);
+    // 반대쪽 정류장 j에서 타도 앞에 같은 곳이 있으면 안 된다
+    const tells = (f, v) => !other.some(j => r.seq.some((_, k) => k > j && (j > from || k < from) && f(nameAt(k)) === v));
+    if (r.turnGuess) for (const f of [n => stationIn(n, R.HUBS), n => stationIn(n, STATION_NAMES)]) {
+      for (let k = end; k >= to; k--) {
+        const st = k !== next && stopAt(k) && f(nameAt(k));
+        if (st && tells(f, st)) return [st];
+      }
+    }
+    const last = destName(nameAt(end));
+    return last && tells(destName, last) ? [last] : [];
+  }
+  const STATION_NAMES = new Set(Object.values(R.ST).map(s => s.name));
+  // 정류장 이름에 든 지하철역 (예: 강남역12번출구 → 강남역)
+  function stationIn(n, names) {
+    for (const part of n.split(/[.,(]/)) {
+      const m = /^(.+?)역(?=$|[^가-힣]|입구|사거리|교차로|환승|버스)/.exec(part);
+      if (m && (names.has(m[1]) || names.has(m[1] + '역'))) return m[1] + '역';
+    }
+    return '';
+  }
+  // 행선지로 쓸 이름: 괄호 설명과 출구 번호를 뺀다 (예: 수원역7번출구(마을) → 수원역)
+  const destName = n => shortStop(n.replace(/\([^)]*\)/g, '')).replace(/역\s*\d+번\s*출구$/, '역');
   // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
   function toApp(res, startLabel) {
     const legs = [], L = res.legs;
@@ -416,7 +448,7 @@
       }
       // 버스
       const leg = {
-        line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), next: l.next, prev: l.prev,
+        line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
         hint: l.hint, warn: '',
       };
