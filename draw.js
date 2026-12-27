@@ -518,7 +518,7 @@ function sceneStopPlace(ctx, d) {
   rows.forEach(([t, fs]) => { fitText(ctx, t, sx + sw / 2, y + fs * 0.54, sw - 28, fs, '900'); y += fs * 1.04; });
   drawAttendant(ctx, gx + u * 70, 842, 0.56, u);
   drawElder(ctx, gx + u * 212, 846, 0.58, -u);
-  mapCredit(ctx);
+  mapCredit(ctx, d.shift);
 }
 // 비스듬히 본 버스: 앞(또는 뒤)과 문이 있는 오른쪽 옆면. l 은 정류장 쪽 옆면, z 는 가까운 끝
 function busBox(ctx, P, l, z, len, d, front) {
@@ -822,10 +822,12 @@ function routeBus(ctx, x, y, w, h, dir, d) {
   ctx.fillStyle = isLight(c) ? '#222' : '#fff'; fitText(ctx, d.busNo, x, t + h * 0.6, w - 20, h * 0.5, '900');
 }
 // 자료 출처는 이용 조건이라 작게 남긴다
-function mapCredit(ctx) {
+function mapCredit(ctx, shift = 0) { // shift: 그림이 내려간 만큼 되돌려 늘 컷 맨 아래에
+  ctx.save(); ctx.translate(0, -shift);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(22, H - 54, W - 44, 32);
   ctx.fillStyle = '#666'; fitText(ctx, M('대강 그린 그림 · 서울시, © OpenStreetMap contributors'), W / 2, H - 37, 1000, 22, '500');
+  ctx.restore();
 }
 
 function sceneBus(ctx, d) {
@@ -970,6 +972,7 @@ function drawPanel(canvas, p) {
   const scenes = { platform: sceneTrainPlatform, transfer: sceneTransfer, exit: sceneExit, bus: sceneBus, walk: sceneWalk, spot: sceneSpot };
   const flat = p.scene === 'walk' || p.scene === 'spot';
   if (flat) p.mapTop = textBottom + 14;
+  else p.shift = shift;
   ctx.save(); ctx.translate(0, flat ? 0 : shift);
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
   ctx.restore();
