@@ -461,20 +461,39 @@
     let end = r.turn > from ? r.turn : r.seq.length - 1;
     while (end > from && !stopAt(end)) end--;
     if (end <= from) return { dest: [], near: [] };
-    const here = nameAt(from), other = r.seq.map((_, k) => k).filter(k => k !== from && nameAt(k) === here);
-    // 반대쪽 정류장 j에서 타도 앞에 같은 곳이 있으면 안 된다
-    const tells = (f, v) => !other.some(j => r.seq.some((_, k) => k > j && (j > from || k < from) && f(nameAt(k)) === v));
+    const here = D.stops[r.seq[from]], way = travel(r, from);
+    // 반대쪽 정류장: 이름이 같은 곳, 또는 150m 안에서 버스가 반대로 달리는 곳(길 건너는 이름이 다를 수 있다)
+    const other = r.seq.map((_, k) => k).filter(k => {
+      if (k === from || !stopAt(k)) return false;
+      const s = D.stops[r.seq[k]];
+      if (s.name === here.name) return true;
+      if (!here.lat || !s.lat || dist(here, s) > 150) return false;
+      const w = travel(r, k);
+      return w[0] * way[0] + w[1] * way[1] < 0;
+    });
+    const says = (n, v) => destName(n) === v || stationIn(n, STATION_NAMES) === v;
+    // 반대쪽 정류장 j에서 타도 앞에 같은 곳이 있거나, 지금 타는 정류장 이름과 같으면 안 된다
+    const tells = v => !says(here.name, v) && !other.some(j => r.seq.some((_, k) => k > j && (j > from || k < from) && says(nameAt(k), v)));
     const hub = n => stationIn(n, R.HUBS), any = n => stationIn(n, STATION_NAMES);
     const ahead = (f, lo) => { // lo 정류장부터 끝까지 지나는 역, 먼 곳부터
       const out = [];
-      for (let k = end; k >= lo; k--) { const st = k !== next && stopAt(k) && f(nameAt(k)); if (st && !out.includes(st) && tells(f, st)) out.push(st); }
+      for (let k = end; k >= lo; k--) { const st = k !== next && stopAt(k) && f(nameAt(k)); if (st && !out.includes(st) && tells(st)) out.push(st); }
       return out;
     };
     // 끝 이름이 길 때 대신 쓸, 내릴 곳을 지나서 서는 역들
     const near = [...ahead(hub, to + 1), ...ahead(any, to + 1)];
     if (r.turnGuess) { const st = ahead(hub, to)[0] || ahead(any, to)[0]; if (st) return { dest: [st], near }; }
     const last = destName(nameAt(end));
-    return { dest: last && tells(destName, last) ? [last] : [], near };
+    if (last && tells(last)) return { dest: [last], near };
+    if (near.length) return { dest: [near[0]], near };
+    // 끝 이름으로 방향을 가릴 수 없으면 내릴 정류장을 방면으로 쓴다. 그것도 안 되면 방면 없이, 보내는 사람에게 알린다
+    const off = destName(nameAt(to));
+    return tells(off) ? { dest: [off], near } : { dest: [], near };
+  }
+  // 정류장 앞뒤로 버스가 달리는 방향 [동, 북]
+  function travel(r, k) {
+    const a = D.stops[r.seq[Math.max(0, k - 1)]], b = D.stops[r.seq[Math.min(r.seq.length - 1, k + 1)]];
+    return a.lat && b.lat ? [(b.lon - a.lon) * 0.88, (b.lat - a.lat) * 1.11] : [0, 0];
   }
   const STATION_NAMES = new Set(Object.values(R.ST).map(s => s.name));
   // 정류장 이름에 든 지하철역 (예: 강남역12번출구 → 강남역)

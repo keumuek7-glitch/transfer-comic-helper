@@ -37,6 +37,8 @@ const MESSAGES = {
   '내리기 직전 정류장': ['降りる直前の停留所', 'Stop before yours', '下车前一站'], '내리는 정류장': ['降りる停留所', 'Your stop', '下车站'],
   // 문자(한 통에 한 가지)
   '{x}에서 {y} 타요': ['{x}で{y}に乗ります', 'At {x}, take {y}', '在{x}乘坐{y}'],
+  '기사님께': ['運転手さんに', 'Ask the driver:', '问司机：'],
+  '반대 방향 버스와 헷갈릴 수 있어요. 타는 정류장 위치를 전화로 한 번 더 알려 주세요.': ['反対方向のバスと間違えやすい所です。乗る停留所の場所を電話でもう一度伝えてください。', 'The bus going the other way is easy to mix up here. Please confirm the boarding stop by phone.', '这里容易与反方向的公交车弄混。请打电话再确认一次上车站的位置。'],
   '{x} 타요': ['{x}に乗ります', 'Take {x}', '乘坐{x}'], '{x}에서 갈아타요': ['{x}で乗り換えます', 'Change at {x}', '在{x}换乘'], '{y} {x} 방면 타요': ['{x}方面の{y}に乗ります', 'Take {y} toward {x}', '乘坐开往{x}方向的{y}'],
   '{x} 갈아타요': ['{x}に乗り換え', 'Change to {x}', '换乘{x}'],
   '횡단보도 건너다 도로 한가운데 버스정류장으로 가요': ['横断歩道の途中、道路の真ん中のバス停へ行きます', 'Go partway over the crosswalk to the bus stop in the middle of the road', '走人行横道，到马路中间的公交车站'],
