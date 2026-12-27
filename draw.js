@@ -296,7 +296,7 @@ function sceneTrainPlatform(ctx, d) {
   // 표지판과 기둥
   const fl = I18N.msg !== 'ko'; // 외국어는 로마자 두 줄이 들어가게 이름판을 키운다
   if (d.toward) { // 어느 쪽 열차인지: 다음 역 이름판
-    towardSign(ctx, 470, 300, 690, 150, line, d.toward);
+    towardSign(ctx, 470, 300, 690, 150, line, d.toward, d.bound);
     if (d.stop) stopMark(ctx, 300, 610, 170);
   } else stationSign(ctx, 640, 300, 540, fl ? 180 : 130, d.station, line);
   pillar(ctx, 1090, 470, 760, 84, line, d.station);
@@ -334,7 +334,7 @@ function sceneTransfer(ctx, d) {
   };
   esc(70);
   // 갈아타는 곳 안내판 (역 안 표지판처럼: 노선 동그라미, 노선 이름, 방면, 화살표)
-  transferSign(ctx, 280, 300, 880, 160, line);
+  transferSign(ctx, 280, 300, 880, 160, line, d.toward);
   // 벽 안내판(세로)
   rr(ctx, 1110, 470, 70, 210, 8); fillStroke(ctx, '#2f3438', 3);
   badge(ctx, 1145, 520, 26, line);
@@ -345,14 +345,14 @@ function sceneTransfer(ctx, d) {
 }
 
 // 방면 안내판: 노선 동그라미 + 가는 쪽 이름
-function towardSign(ctx, x, y, w, h, line, name) {
+function towardSign(ctx, x, y, w, h, line, name, bound) { // bound: 방면이 아니라 '○○행' 열차
   const lineId = line.bus ? '' : line.id, roman = lineId ? stRoman(name, lineId) : '';
   if (roman) h += roman.includes('\n') ? 80 : 40;
   rr(ctx, x, y, w, h, 14); fillStroke(ctx, '#20262d', 5);
   badge(ctx, x + 82, y + h / 2, 54, line);
   ctx.fillStyle = '#ffffff';
   const cx = x + 150 + (w - 170) / 2, tw = w - 180;
-  if (!roman) fitText(ctx, name, cx, y + h / 2 + 2, tw, 92, '900');
+  if (!roman) fitText(ctx, I18N.msg !== 'ko' ? name : bound ? `${name}행` : `${name} 방면`, cx, y + h / 2 + 2, tw, 92, '900');
   else { fitText(ctx, stBadge(name, lineId), cx, y + 58, tw, 72, '900'); fitRoman(ctx, roman, cx, y + 128, tw, 48); }
 }
 // 타지 말라는 큰 ✕
@@ -363,7 +363,7 @@ function stopMark(ctx, x, y, r) {
   }
 }
 
-function transferSign(ctx, x, y, w, h, line) {
+function transferSign(ctx, x, y, w, h, line, toward) {
   ctx.save();
   ctx.strokeStyle = '#555'; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(x + w * 0.15, y - 80); ctx.lineTo(x + w * 0.15, y); ctx.moveTo(x + w * 0.85, y - 80); ctx.lineTo(x + w * 0.85, y); ctx.stroke();
@@ -374,8 +374,14 @@ function transferSign(ctx, x, y, w, h, line) {
   ctx.fillStyle = '#ffd400'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   const tw = w - 300;
   const t1 = lineName(line);
-  let fs = 88; do { ctx.font = `900 ${fs}px ${FONT}`; fs -= 2; } while (ctx.measureText(t1).width > tw && fs > 20);
-  ctx.fillText(t1, x + 175, y + h / 2);
+  let fs = toward ? 72 : 88; do { ctx.font = `900 ${fs}px ${FONT}`; fs -= 2; } while (ctx.measureText(t1).width > tw && fs > 20);
+  ctx.fillText(t1, x + 175, y + (toward ? h * 0.34 : h / 2));
+  if (toward) {
+    const t2 = I18N.msg === 'ko' ? `${toward} 방면` : stFull(toward, line.id);
+    ctx.fillStyle = '#ffffff';
+    let f2 = 48; do { ctx.font = `700 ${f2}px ${FONT}`; f2 -= 2; } while (textW(ctx, t2) > tw && f2 > 18);
+    drawText(ctx, t2, x + 175, y + h * 0.75);
+  }
   // 화살표
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const ax = x + w - 95, ay = y + h / 2;
@@ -450,6 +456,7 @@ function sceneBus(ctx, d) {
   rr(ctx, 180, 560, 330, 0, 0);
   ctx.fillStyle = '#fff';
   fitText(ctx, d.busNo ? d.busNo : M('버스'), 330, 578, 300, 60, '900');
+  if (d.onBus) fitText(ctx, M('{x} 방면', { x: d.onBus }), 330, 638, 380, 40, '900');
   }
   // 정류장 표지
   limb(ctx, [[1000, 860], [1000, 420]], 12, '#7c8389');
