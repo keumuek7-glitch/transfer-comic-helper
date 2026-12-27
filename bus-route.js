@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227a';
+  const DATA_V = '20261227b';
   let D = null;
   let loading = null;
 
@@ -78,7 +78,7 @@
     const k2id = stationKeyToId();
     const centers = []; // [역 표시이름, lat, lon]
     const stationStops = new Map(); // 역 id -> [[gid, m]]
-    const stopExit = new Map(); // '역 id|gid' -> [출구 번호, 출구에서 m 또는 null] (자료가 확실한 곳만, tools/build_stop_exits.py)
+    const stopExit = new Map(); // '역 id|gid' -> [출구 번호, 출구에서 m 또는 null, 비슷하게 가까운 둘째 출구] (자료가 확실한 곳만, tools/build_stop_exits.py)
     const stopStations = new Map(); // gid -> [[역 id, m]]
     for (const [k, v] of Object.entries(ss.stations)) {
       const id = k2id[k];
@@ -408,8 +408,8 @@
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
       if (walkBefore && walkBefore.exit) {
         // 몇 번 출구로 나갈지 아는 곳: 거리는 출구에서 정류장까지. 모르거나 바로 앞(20m 안)이면 거리를 말하지 않는다
-        const [no, m] = walkBefore.exit;
-        leg.walkIn = `${stName(walkBefore.station)} ${no}번 출구로 나가 ${l.board} 정류장${m >= 20 ? `까지 약 ${m}m 걸어요` : '으로 가요'}`;
+        const [no, m, no2] = walkBefore.exit;
+        leg.walkIn = `${stName(walkBefore.station)} ${no}번${no2 ? `이나 ${no2}번` : ''} 출구로 나가 ${l.board} 정류장${m >= 20 ? `까지 약 ${m}m 걸어요` : '으로 가요'}`;
       } else if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
         ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
