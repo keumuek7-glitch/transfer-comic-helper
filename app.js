@@ -206,8 +206,17 @@ function offNamedNext(way, legs, i) {
 const exitText = (station, L, n) => (I18N.msg === 'ko'
   ? `${station} ${n}번 출구로 나가요`
   : M('{x} {n}번 출구로 나가요', { x: stFull(bare(station), L ? L.id : ''), n }));
-const walkText = name => (I18N.msg === 'ko' ? `${name}${euro(name)} 걸어가요` : M('{x}로 걸어요', { x: name }));
-const walkStopText = stop => M('{x} 버스정류장으로 걸어가요', { x: stop });
+// 큰길 횡단보도를 건너는 것이 약도 자료로 확인된 곳은 그것도 말한다 (사용자 요청 12-27 "횡단보도 건너다 도로 한가운데 버스 정류장으로 가요")
+const crosses = map => !!map && map.e[0][2].length > 0;
+const walkText = (name, map) => (crosses(map) ? M('횡단보도 건너 {x}로 가요', { x: I18N.msg === 'ko' ? name + euro(name).replace(/로$/, '') : name })
+  : I18N.msg === 'ko' ? `${name}${euro(name)} 걸어가요` : M('{x}로 걸어요', { x: name }));
+// 길 가운데 정류장은 정류장 배치 자료(place.r)로도 확인된 곳만. 정류장 이름은 방금 나온 역과 다를 때만 넣는다
+function walkStopText(stop, map, place, station) {
+  if (!crosses(map)) return M('{x} 버스정류장으로 걸어가요', { x: stop });
+  const middle = map.i && place && place.r, same = bare(stop) === bare(station);
+  if (same) return M(middle ? '횡단보도 건너다 도로 한가운데 버스정류장으로 가요' : '횡단보도 건너 버스정류장으로 가요');
+  return M(middle ? '횡단보도 건너다 도로 한가운데 {x} 버스정류장으로 가요' : '횡단보도 건너 {x} 버스정류장으로 가요', { x: stop });
+}
 // 행선지 이름. 버스는 이름이 길면 그쪽으로 가는 길에 서는, 이름 짧은 역을 쓴다. 다음 역·정류장(leg.dir의 첫 이름)은 쓰지 않는다
 const destOf = ({ line, dest = [], near = [] }) => (LINE_BY_ID[line].bus // 예전에 저장해 둔 경로에는 dest가 없다
   ? [...dest, ...near].find(d => [...d].length <= 5) || dest[0] || ''
@@ -238,10 +247,10 @@ function legSteps(way, legs, i) {
     if (exit) {
       add(exitText(exit[1], prevL, exit[2]), { scene: 'exit', c: RED, exitLabel: M('{n}번 출구', { n: exit[2] }) });
     } else if (leave) add(ko ? `${leave[1]} 밖으로 나가요` : M('{x}에서 나가요', { x: leave[1] }), { scene: 'exit' });
-    if (!i || board !== prevOff) add(walkStopText(at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
+    if (!i || board !== prevOff) add(walkStopText(at, leg.map, leg.place, leg.map && leg.map.station), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
     add(rideText, { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
   } else {
-    if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
+    if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board), leg.walkMap && leg.walkMap.map), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     else if (!i && way.walkStartM) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true });
     // 갈아탈 역(내리는 역을 겸한다) → 노선과 행선지
     const change = i && offNamedNext(way, legs, i - 1);
@@ -276,7 +285,7 @@ function buildSteps(way, key) {
   const walk = /^(.+?)( 정류장)?까지 약 \d+m 걸어요$/.exec(way.walkEnd || '');
   if (walk) {
     const to = ko || walk[2] ? walk[1] : stFull(bare(walk[1]), last.line);
-    end.push({ text: walk[2] ? walkStopText(to) : walkText(to), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
+    end.push({ text: walk[2] ? walkStopText(to) : walkText(to, way.walkEndMap && way.walkEndMap.map), scene: 'bus', line: L, noBus: true, station: walk[2] ? walk[1] : bare(walk[1]), walkTo: true, ...walkScene(way.walkEndMap) });
   }
   return groups;
 }
