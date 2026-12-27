@@ -114,7 +114,7 @@ document.addEventListener('click', e => {
   if (act === 'shareEach') shareLong('all');
   if (act === 'saveLong') { const L = longImages[b.dataset.way]; if (L) { downloadBlob(L.blob, L.file.name); showPressSave([L.blob]); } }
   if (act === 'closePress') $('#press').hidden = true;
-  if (act === 'saveAll') { if (EMBEDDED) showPressSave(panelsMade.map(p => p.blob)); else panelsMade.forEach((p, k) => setTimeout(() => saveOne(k), k * 400)); }
+  if (act === 'saveAll') saveAll();
   if (act === 'link') copyLink();
   if (act === 'seq') seqNext(b.dataset.kind);
   if (act === 'allText') sendText(textsAll, T('문자 내용 전체를 복사했어요. 붙여 넣어 보내세요.'));
@@ -456,6 +456,7 @@ async function make(stay) {
     const n = panelsMade.filter(x => x.way === p.way).length;
     return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${p.c || '#1b1b1b'}"><span>${richHtml(esc(stepText(p))).replace('\n', '<br>')}</span></p></div>`;
   }).join('');
+  saveAllLabel();
   seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');
   document.querySelectorAll('.cut-count').forEach(e => { e.textContent = panelsMade.length; });
   $('#result').hidden = false;
@@ -544,6 +545,35 @@ function showPressSave(blobs, msg, sub) {
 function saveOne(k) {
   const p = panelsMade[k]; if (!p) return;
   if (!downloadBlob(p.blob, p.file.name)) showPressSave([p.blob]);
+}
+// 만화 한 장씩 모두 저장: 컷마다 그림 파일 하나. 카톡 대화창에서 보낼 때 하나씩 골라 붙이는 용도
+function saveAllLabel() {
+  $('[data-act=saveAll]').textContent = T('만화 한 장씩 모두 저장하기 ({n}장)', { n: panelsMade.length });
+  $('#save-note').hidden = true;
+}
+let savingAll = false;
+async function saveAll() {
+  if (savingAll || !panelsMade.length) return;
+  const list = panelsMade.slice(), n = list.length;
+  if (EMBEDDED || IN_KAKAO) return showPressSave(list.map(p => p.blob));
+  savingAll = true;
+  const d = new Date(), two = v => String(v).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`;
+  const b = $('[data-act=saveAll]');
+  // 앨범과 다운로드 폴더는 새 파일이 맨 앞에 오므로 마지막 컷부터 저장해 첫 컷이 맨 앞에 오게 한다.
+  // 저장 시각이 초 단위로 겹치면 순서가 섞일 수 있어 1초 남짓 띄운다. 이름순으로 봐도 보낼 순서다.
+  for (let i = n - 1; i >= 0; i--) {
+    b.textContent = T('저장하는 중 ({i}/{n})', { i: n - i, n });
+    downloadBlob(list[i].blob, `환승만화_${stamp}_${two(i + 1)}_${list[i].way === 'go' ? '갈때' : '올때'}.jpg`);
+    if (i) await new Promise(r => setTimeout(r, 1100));
+  }
+  savingAll = false;
+  saveAllLabel();
+  const note = $('#save-note');
+  note.textContent = T(IS_MOBILE
+    ? '카톡 대화창에서 + → 앨범을 열고 한 장씩 골라 보내세요. 1번 그림이 맨 앞에 오도록 저장했어요. "여러 파일 다운로드"를 묻는 창이 뜨면 허용을 누르세요.'
+    : "'다운로드' 폴더의 그림을 01번부터 카카오톡 PC 대화창에 하나씩 끌어다 놓으세요. \"여러 파일 다운로드\"를 묻는 창이 뜨면 허용을 누르세요.");
+  note.hidden = false;
 }
 async function shareFiles(list) {
   if (!list.length) return;

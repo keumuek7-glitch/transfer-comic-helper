@@ -88,6 +88,7 @@ button.big.back-btn { margin-top: 10px; background: #ffd9cf; }
 .txt-card p { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; padding: 8px; font-size: 28px; font-weight: 900; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 button.big.done { background: #e6e6e6; color: #555; }
 button.big.all-comic { margin-top: 10px; background: #a8dcff; }
+button.big.save-all { margin-top: 10px; background: #fff; }
 button.big.all-text { margin-top: 10px; background: #c6f08a; }
 /* 버스판: 정류장 후보 표시 */
 .suggest .sg-tag { display: inline-block; font-size: 16px; font-weight: 800; color: #fff; background: #3a8f5c; border-radius: 6px; padding: 2px 6px; margin-right: 6px; vertical-align: 2px; }
