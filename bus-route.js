@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227q';
+  const DATA_V = '20261227r';
   let D = null;
   let loading = null;
 
@@ -402,6 +402,30 @@
   const pathLen = p => { let d = 0; for (let i = 2; i < p.length; i += 2) d += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return d; };
   // 비슷한 출구가 둘이면 큰길을 덜 건너고 걷는 길이 짧은 하나만 (사용자 요청 12-27 "출구 번호 한 개만")
   const bestExit = map => map.e.reduce((a, b) => (b[2].length - a[2].length || pathLen(b[1]) - pathLen(a[1])) < 0 ? b : a);
+  // 갈 때와 올 때 같은 역은 같은 출구 번호로 (사용자 요청 12-27 "3번으로 나왔는데 4번으로 들어가라고 하면 헷갈림").
+  // 두 정류장을 합쳐 횡단보도를 더 건너지 않고 SAME_M 넘게 더 걷지 않을 때만. 아니면 저마다 나은 출구를 그대로 쓴다. (자료: tools/build_exit_maps.py 규칙 8)
+  const SAME_M = 150;
+  function sameExit(go, back) {
+    const walks = (r, toBus) => (r ? r.legs.filter(l => l.mode === 'walk' && l.station && l.toBus === toBus && (l.map || (toBus && l.exit))) : []);
+    // 그 정류장에서 쓸 수 있는 출구들: 가장 나은 출구보다 더 건너는 횟수(x)와 더 걷는 거리(m). 약도가 없으면 번호만 안다
+    const options = l => {
+      if (!l.map) return [l.exit[0], l.exit[2]].filter(Boolean).map(no => ({ no, x: 0, m: 0 }));
+      const best = bestExit(l.map);
+      return [...l.map.e, ...(l.map.o || [])].map(e => ({ no: e[0], e, x: e[2].length - best[2].length, m: pathLen(e[1]) - pathLen(best[1]) }));
+    };
+    const use = (l, o) => {
+      if (!o.e) l.exit = [o.no, l.exit[1]];
+      else if (o.e !== bestExit(l.map)) l.map = { ...l.map, e: [o.e], m: Math.round(pathLen(o.e[1]) / 10) * 10 };
+      else l.map = { ...l.map, e: [o.e] };
+    };
+    for (const [out, home] of [[go, back], [back, go]]) for (const a of walks(out, true)) {
+      const b = walks(home, false).find(l => l.station === a.station && l.map);
+      if (!b) continue;
+      const both = options(a).flatMap(p => options(b).filter(q => q.no === p.no).map(q => ({ p, q, x: p.x + q.x, m: p.m + q.m })))
+        .filter(c => c.x <= 0 && c.m <= SAME_M).sort((c, d) => c.x - d.x || c.m - d.m)[0];
+      if (both) { use(a, both.p); use(b, both.q); }
+    }
+  }
   // 버스에서 내려 역으로 걷는 길: 같은 약도를 거꾸로 쓴다
   // 버스가 두 정류장 사이를 가는 쪽 [동, 북] m
   const heading = (r, a, b) => { const p = D.stops[r.seq[a]], q = D.stops[r.seq[b]]; return p && q && p.lat && q.lat ? [(q.lon - p.lon) * 0.882, (q.lat - p.lat) * 1.11] : null; };
@@ -511,5 +535,5 @@
     return { start, legs, walkEnd, walkEndM, walkEndMap, walkStartM };
   }
 
-  window.BUS = { load, lookup, find, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
+  window.BUS = { load, lookup, find, sameExit, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
 })();

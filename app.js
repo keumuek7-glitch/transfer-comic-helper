@@ -693,6 +693,7 @@ function findRouteBus() {
   const go = BUS.find(a, b), back = BUS.find(b, a);
   if (!go || !back) { toast(T('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.')); return; }
   dropOldExits();
+  BUS.sameExit(go, back);
   const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
   state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
   state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
