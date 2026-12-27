@@ -289,7 +289,7 @@ function legSteps(way, legs, i) {
   }
   const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, place: leg.place };
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
-    const not = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
+    const not = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED, warn: true };
     if (not) add(sentence(w, leg.line), { ...warn, toward: not[1], bound: true, stop: true });
     else if (/^일반열차만 타세요/.test(w)) add(M('일반열차만 타세요'), warn);
     else add(sentence(w, leg.line), warn);
@@ -400,7 +400,10 @@ async function make(stay) {
   FONT = canvasFont();
   panelsMade = [...buildPanels(state.go, 'go'), ...buildPanels(state.back, 'back')];
   const texts = [buildTexts(state.go, 'go'), buildTexts(state.back, 'back')];
-  textsMade = texts.flatMap(t => t.each); textsAll = texts.map(t => t.all).filter(Boolean).join(`\n\n${M('올 때')}\n`); // 돌아오는 길이 시작되는 자리만 표시
+  // 문자에는 색을 넣을 수 없어 맨 앞줄에 갈 때·올 때를 적는다 (한꺼번에 보낼 때는 각 길이 시작되는 자리에만)
+  const wayWord = [M('갈 때'), M('올 때')];
+  textsMade = texts.flatMap((t, i) => t.each.map(x => `${wayWord[i]}\n${x}`));
+  textsAll = texts.map((t, i) => t.all && `${wayWord[i]}\n${t.all}`).filter(Boolean).join('\n\n');
   textsGo = texts[0].each.length;
   // 웹 글꼴은 글자 묶음별로 나눠 내려오므로, 만화에 실제로 쓰는 글자를 모두 넘겨 미리 받는다
   const sample = JSON.stringify(panelsMade) + Object.keys(MESSAGES).map(k => M(k)).join('');
@@ -429,7 +432,7 @@ async function make(stay) {
       sec.appendChild(card);
     }
     box.appendChild(sec);
-    sections.push({ key, title: key === 'go' ? '' : M('올 때'), color: key === 'go' ? '#2f6fd6' : '#d1553c', canvases: list.map(x => x.p.canvas) });
+    sections.push({ key, title: key === 'go' ? '' : M('올 때'), color: key === 'go' ? '#2e7d1f' : '#0b75b0', canvases: list.map(x => x.p.canvas) });
   }
   box.style.minHeight = '';
   // 세로 한 장 (웹툰처럼)
@@ -454,7 +457,7 @@ async function make(stay) {
   // 문자 미리보기: 문자로 나갈 글 그대로, 한 통에 한 장씩 큰 글씨로
   $('#text-preview').innerHTML = panelsMade.map(p => {
     const n = panelsMade.filter(x => x.way === p.way).length;
-    return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${p.c || '#1b1b1b'}"><span>${richHtml(esc(stepText(p))).replace('\n', '<br>')}</span></p></div>`;
+    return `<div class="txt-card ${p.way}"><b>${T(p.way === 'go' ? '갈 때' : '올 때')} ${p.num}/${n}</b><p style="color:${headColor(p)}"><span>${richHtml(esc(stepText(p))).replace('\n', '<br>')}</span></p></div>`;
   }).join('');
   saveAllLabel();
   seqIdx = { comic: 0, text: 0 }; seqLabel('comic'); seqLabel('text');

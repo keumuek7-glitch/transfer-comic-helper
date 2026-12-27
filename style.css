@@ -15,7 +15,7 @@ h3 { font-size: 22px; margin: 24px 0 8px; }
 .tip { background: #fff8d9; border: 2px solid #f0d77a; border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; font-size: 17px; }
 .way { background: #fff; border-radius: 18px; padding: 16px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .tag { display: inline-block; padding: 4px 16px; border-radius: 999px; color: #fff; font-weight: 900; }
-.tag.go { background: #2f6fd6; } .tag.back { background: #d1553c; }
+.tag.go { background: #2e7d1f; } .tag.back { background: #0b75b0; }
 label { display: block; font-weight: 700; margin: 10px 0; font-size: 17px; }
 input, select {
   display: block; width: 100%; margin-top: 4px; padding: 12px; font-size: 19px;
@@ -82,9 +82,10 @@ button.big.back-btn { margin-top: 10px; background: #ffd9cf; }
 .suggest .sg:last-child { border-bottom: 0; }
 
 .txt-cards { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0 12px; padding-bottom: 6px; }
-.txt-card { flex: none; width: 230px; min-height: 190px; display: flex; flex-direction: column; border: 3px solid #1f1f1f; border-radius: 10px; background: #fff; overflow: hidden; text-align: center; }
-.txt-card b { padding: 4px; font-size: 20px; color: #fff; background: #2f6fd6; }
-.txt-card.back b { background: #d1553c; }
+.txt-card { flex: none; width: 230px; min-height: 190px; display: flex; flex-direction: column; border: 3px solid #1f1f1f; border-radius: 10px; background: #a5e27c; overflow: hidden; text-align: center; }
+.txt-card.back { background: #93d6ff; }
+.txt-card b { padding: 4px; font-size: 20px; color: #fff; background: #2e7d1f; }
+.txt-card.back b { background: #0b75b0; }
 .txt-card p { flex: 1; display: flex; align-items: center; justify-content: center; margin: 0; padding: 8px; font-size: 28px; font-weight: 900; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 button.big.done { background: #e6e6e6; color: #555; }
 button.big.all-comic { margin-top: 10px; background: #a8dcff; }
@@ -97,9 +98,9 @@ footer details { margin-top: 8px; } footer summary { cursor: pointer; font-weigh
 .sum-warn { color: #c0392b; }
 .exit-ask { border: 3px solid #555; border-radius: 14px; background: #fff; padding: 14px; margin: 12px 0 16px; }
 .exit-ask > b { display: block; font-size: 24px; color: #222; line-height: 1.35; }
-/* 갈 때(파랑)·올 때(주황빨강)를 색과 간격으로 나눈다. 색은 만화 한 장 그림의 제목 색과 같다 */
-.exit-pick { --wc: #2f6fd6; --wbg: #eef4fd; margin: 14px 0 0; border: 5px solid var(--wc); border-radius: 16px; background: var(--wbg); padding: 0 8px 8px; }
-#exit-pick-back { --wc: #c2452e; --wbg: #fdf0ed; margin-top: 56px; }
+/* 갈 때(초록)·올 때(하늘색)를 색과 간격으로 나눈다. 색은 만화 한 장 그림의 제목 색과 같다 */
+.exit-pick { --wc: #2e7d1f; --wbg: #eff8ea; margin: 14px 0 0; border: 5px solid var(--wc); border-radius: 16px; background: var(--wbg); padding: 0 8px 8px; }
+#exit-pick-back { --wc: #0b75b0; --wbg: #eaf6fd; margin-top: 56px; }
 .exit-pick:empty { display: none; }
 .pick-title { display: block; font-size: 24px; font-weight: 900; color: #fff; background: var(--wc); margin: 0 -8px 8px; padding: 10px 12px; line-height: 1.35; }
 .pick-way { display: block; font-size: 38px; }
