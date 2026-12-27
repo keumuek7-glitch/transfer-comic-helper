@@ -735,21 +735,16 @@ function drawPanel(canvas, p) {
   canvas.width = W; canvas.height = H;
   const numW = 96;
   // 1) 글자 배치를 먼저 계산해 글자가 끝나는 높이를 안다
-  const fl = I18N.msg !== 'ko'; // 외국어는 글이 길어 줄을 더 쓴다
+  const fl = I18N.msg !== 'ko'; // 외국어는 글이 더 길다
   const headW = W - 70 - 60 - numW;
-  // 한국어는 12글자 이내라 한 줄에 크게. 나눈 긴 이름과 외국어는 줄을 더 쓴다
-  const c = p.c || '#1b1b1b', runs = p.head.map((t, i) => ({ t: (i ? ' ' : '') + t, c }));
-  const wide = () => { ctx.font = `900 ${head.size}px ${FONT}`; return head.lines.some(l => l.reduce((a, x) => a + textW(ctx, x.t), 0) > headW); };
+  // 한 줄에 크게 들어가면 한 줄, 아니면 띄어쓰기에서 나눠 두세 줄로 (글자를 줄이기보다 줄을 늘린다)
+  // 두 줄 이상이면 '470번 버스(가좌역 방면) 타요'는 괄호 앞에서 나누고 괄호 안은 붙여 둔다
+  const runs = n => [{ t: n > 1 ? p.head.replace(/버스\((.+) 방면\)/, '버스 ($1\u00a0방면)') : p.head, c: p.c || '#1b1b1b' }];
   let head = null;
-  if (fl) {
-    head = layoutRuns(ctx, runs, headW, 100, 64, 1, '900');
-    if (wide()) head = layoutRuns(ctx, runs, headW, 84, 52, 2, '900');
-    if (wide()) head = layoutRuns(ctx, runs, headW, 70, 40, 3, '900');
-  } else { // 줄은 나눈 그대로
-    let size = p.head.length > 1 ? 100 : 128;
-    const w = () => { ctx.font = `900 ${size}px ${FONT}`; return Math.max(...p.head.map(t => textW(ctx, t))); };
-    while (w() > headW && size > 50) size -= 2;
-    head = { size, lines: p.head.map(t => [{ t, c }]) };
+  for (const [max, min, n] of fl ? [[100, 64, 1], [84, 52, 2], [70, 40, 3]] : [[128, 88, 1], [104, 60, 2], [80, 44, 3]]) {
+    head = layoutRuns(ctx, runs(n), headW, max, min, n, '900');
+    ctx.font = `900 ${head.size}px ${FONT}`;
+    if (head.lines.every(l => l.reduce((a, x) => a + textW(ctx, x.t), 0) <= headW)) break;
   }
   const top = 46;
   const headH = Math.max(head.lines.length * head.size * 1.18, 84) + 6;

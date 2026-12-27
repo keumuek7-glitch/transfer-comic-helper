@@ -39,10 +39,11 @@ const MESSAGES = {
   '{x}에서 {y} 타요': ['{x}で{y}に乗ります', 'At {x}, take {y}', '在{x}乘坐{y}'],
   '{x} 타요': ['{x}に乗ります', 'Take {x}', '乘坐{x}'], '{x}에서 갈아타요': ['{x}で乗り換えます', 'Change at {x}', '在{x}换乘'], '{y} {x} 방면 타요': ['{x}方面の{y}に乗ります', 'Take {y} toward {x}', '乘坐开往{x}方向的{y}'],
   '{x} 갈아타요': ['{x}に乗り換え', 'Change to {x}', '换乘{x}'],
-  '{x} 정류장': ['停留所「{x}」', 'Stop "{x}"', '“{x}”车站'], '{x} 내려요': ['{x}で降ります', 'Get off at {x}', '在{x}下车'],
+  '{x} 버스정류장으로 걸어가요': ['{x}バス停まで歩きます', 'Walk to the bus stop "{x}"', '步行到“{x}”公交车站'], '{x} 내려요': ['{x}で降ります', 'Get off at {x}', '在{x}下车'],
   '{x}에서 나가요': ['{x}を出ます', 'Leave {x}', '出{x}'], '{x}로 걸어요': ['{x}まで歩きます', 'Walk to {x}', '步行到{x}'],
   '대강 그린 그림 · 서울시, © OpenStreetMap contributors': ['略図 · ソウル市, © OpenStreetMap contributors', 'Rough map · Seoul City, © OpenStreetMap contributors', '示意图 · 首尔市, © OpenStreetMap contributors'],
   '일반열차만 타세요': ['各駅停車に乗ってください', 'Take local trains only', '请只坐普通车'],
+  '{x} {n}번 출구로 나가요': ['{x}の{n}番出口から出ます', 'Leave {x} by Exit {n}', '从{x}{n}号出口出站'],
   '{n}번 출구': ['{n}番出口', 'Exit {n}', '{n}号出口'], '{x}로 나가요': ['{x}から出ます', 'Leave by {x}', '从{x}出站'],
   '로 나가요': ['から出ます', '(go out here)', '出站'],
   // 출구 → 정류장 약도
