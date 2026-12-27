@@ -414,7 +414,7 @@
       for (let k = end; k >= lo; k--) { const st = k !== next && stopAt(k) && f(nameAt(k)); if (st && !out.includes(st) && tells(f, st)) out.push(st); }
       return out;
     };
-    // 끝 이름이 길어 12글자에 안 들어갈 때 대신 쓸, 내릴 곳을 지나서 서는 역들
+    // 끝 이름이 길 때 대신 쓸, 내릴 곳을 지나서 서는 역들
     const near = [...ahead(hub, to + 1), ...ahead(any, to + 1)];
     if (r.turnGuess) { const st = ahead(hub, to)[0] || ahead(any, to)[0]; if (st) return { dest: [st], near }; }
     const last = destName(nameAt(end));
