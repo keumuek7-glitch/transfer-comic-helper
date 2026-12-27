@@ -108,6 +108,16 @@ const MESSAGES = {
   '출구별 주변 안내': ['出口ごとの周辺案内', 'Places near each exit', '各出口周边信息'],
   '만화 한 컷씩 보내기': ['まんがを1コマずつ送る', 'Send comic, one panel at a time', '逐格发送漫画'],
   '만화 한꺼번에 보내기': ['まんがをまとめて送る', 'Send whole comic at once', '一次发送全部漫画'],
+  '만화 한 장씩 모두 저장하기 ({n}장)': ['まんがを1枚ずつ全部保存（{n}枚）', 'Save every panel as its own picture ({n})', '逐张保存全部漫画（{n}张）'],
+  '저장하는 중 ({i}/{n})': ['保存中 ({i}/{n})', 'Saving ({i}/{n})', '正在保存 ({i}/{n})'],
+  '카톡 대화창에서 + → 앨범을 열고 한 장씩 골라 보내세요. 1번 그림이 맨 앞에 오도록 저장했어요. "여러 파일 다운로드"를 묻는 창이 뜨면 허용을 누르세요.':
+    ['カカオトークのトーク画面で「+」→アルバムを開き、1枚ずつ選んで送ってください。1番の絵が先頭に来る順で保存しました。複数ファイルのダウンロードを確認する画面が出たら「許可」を押してください。',
+      'In the KakaoTalk chat, tap + → Album and send the pictures one by one. They were saved so that picture 1 comes first. If the browser asks about downloading multiple files, choose Allow.',
+      '在KakaoTalk聊天窗口点击“+”→相册，逐张选择发送。已按第1张排在最前的顺序保存。如果浏览器询问是否下载多个文件，请选择允许。'],
+  '\'다운로드\' 폴더의 그림을 01번부터 카카오톡 PC 대화창에 하나씩 끌어다 놓으세요. "여러 파일 다운로드"를 묻는 창이 뜨면 허용을 누르세요.':
+    ['「ダウンロード」フォルダの画像を01番から1枚ずつPC版カカオトークのトーク画面にドラッグしてください。複数ファイルのダウンロードを確認する画面が出たら「許可」を押してください。',
+      'Drag the pictures from your Downloads folder into the KakaoTalk PC chat one by one, starting with 01. If the browser asks about downloading multiple files, choose Allow.',
+      '请从“下载”文件夹中，从01号开始逐张把图片拖到KakaoTalk电脑版聊天窗口。如果浏览器询问是否下载多个文件，请选择允许。'],
   '문자 한 컷씩 보내기': ['SMSを1コマずつ送る', 'Send text, one step at a time', '逐条发送短信'],
   '문자 한꺼번에 보내기': ['SMSをまとめて送る', 'Send all text at once', '一次发送全部短信'],
   '그림을 손가락으로 길게 누르고 "이미지 저장"을 고르세요.': ['画像を指で長押しして「画像を保存」を選んでください。', 'Press and hold the picture, then choose "Save image".', '长按图片，然后选择“保存图片”。'],
