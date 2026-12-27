@@ -1,4 +1,4 @@
-// 만화 한 컷을 캔버스에 그린다. 그림은 미리 정한 장면(승강장, 환승 통로, 출구, 버스 정류장, 경로 한눈에)
+// 만화 한 컷을 캔버스에 그린다. 그림은 미리 정한 장면(승강장, 환승 통로, 출구, 버스 정류장, 약도)
 // 위에 역 이름, 노선색, 안내 글자를 자동으로 넣는다.
 const W = 1200, H = 900;
 let FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -466,52 +466,6 @@ function sceneBus(ctx, d) {
   drawElder(ctx, 1080, 885, 0.84, -1);
 }
 
-function sceneOverview(ctx, d) {
-  bgWall(ctx, '#f8f5ef', '#efe9dd');
-  // 노선도 한 줄
-  const stops = d.stops; // [{name, line}] line = 그 정류장에서 다음까지 타는 노선
-  const n = stops.length;
-  const x0 = 170, x1 = 1030;
-  // 역 이름 아래가 두 줄(한자·가타카나)이면 잘리지 않게 노선을 조금 올린다
-  const two = stops.some(s => stRoman(s.name.replace(/역$/, ''), s.at).includes('\n'));
-  const y = two ? 400 : 430;
-  for (let i = 0; i < n - 1; i++) {
-    const a = lerp(x0, x1, i / (n - 1)), b = lerp(x0, x1, (i + 1) / (n - 1));
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = INK; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
-    ctx.strokeStyle = stops[i].line.color; ctx.lineWidth = 24; ctx.beginPath(); ctx.moveTo(a, y); ctx.lineTo(b, y); ctx.stroke();
-    // 한국어는 글자와 겹치지 않게 동그라미를 조금 작게, 노선 가까이에 둔다
-    const ko = I18N.msg === 'ko';
-    badge(ctx, (a + b) / 2, y - (ko ? 90 : 100), ko ? 52 : 60, stops[i].line);
-  }
-  // 긴 이름이 없는 한국어 컷은 아래 글자를 조금 올려 사람 그림 자리를 남긴다
-  const under = I18N.msg === 'ko' && !stops.some(t => isLong(t.name.replace(/역$/, '')));
-  const up = under ? 18 : 0;
-  stops.forEach((s, i) => {
-    const x = lerp(x0, x1, i / (n - 1));
-    circle(ctx, x, y, 26, '#fff', 5);
-    ctx.fillStyle = '#222';
-    // 어르신이 읽기 쉽게 역 이름을 크게
-    const nm = s.name.replace(/역$/, ''), sw = Math.min(320, (x1 - x0) / Math.max(1, n - 1) - 12);
-    const roman = stRoman(nm, s.at);
-    // 양 끝 역의 긴 이름이 테두리에 잘리지 않게 글자 중심을 안쪽으로 당긴다
-    const tx = Math.max(40 + sw / 2, Math.min(W - 40 - sw / 2, x));
-    if (isLong(nm)) {
-      drawStack(ctx, [{ t: stBadge(nm, s.at), size: 70, color: '#222' }, ...(roman ? roman.split('\n').map(t => ({ t, size: 44, color: '#333' })) : [])], tx, y + 56, Math.max(sw, 400 - (stops.length - 2) * 100), 872 - (d.shift || 0) - (y + 56));
-    } else {
-    fitText(ctx, stBadge(nm, s.at), tx, y + 100 - up, sw, 90, '900');
-    if (roman) { ctx.fillStyle = '#333'; fitRoman(ctx, roman, tx, y + (two ? 172 : 182), sw, two ? 50 : 60); }
-    }
-    ctx.fillStyle = '#666';
-    const tag = M(i === 0 ? '출발' : (i === n - 1 ? '도착' : '환승'));
-    // 외국어는 로마자 줄이 있어, 아래에 두면 사람 그림과 겹친다. 동그라미 위에 둔다
-    // 긴 이름이 두 줄이면 한국어에서도 아래 글자와 겹치지 않게 위에 둔다
-    fitText(ctx, tag, x, y + (under ? 175 - up : -64), 200, under ? 56 : 44, '900');
-  });
-  // 외국어는 로마자가 아래까지 차지해 작은 사람 그림을 넣지 않는다
-  if (I18N.msg === 'ko') { drawElder(ctx, 1040, 900 - up, 0.48, -1); drawAttendant(ctx, 150, 900 - up, 0.48, 1); }
-}
-
 /* ---------- 글자 ---------- */
 // runs: [{t:'글자', c:'#색'}] 을 maxW 폭에 맞게 크기와 줄바꿈을 정한다.
 // 지하철 출구 → 버스 정류장 약도. 위가 북쪽. 자료: data/bus/exit-maps.json (정류장이 0,0인 m 단위)
@@ -670,14 +624,13 @@ function drawPanel(canvas, p) {
   const headH = Math.max(head.lines.length * head.size * 1.18, 84) + 6;
   const textBottom = top + headH;
   // 글자가 길면 그림을 그만큼 아래로 내린다 (최대 130px)
-  const shift = Math.min(fl && p.scene === 'overview' ? 230 : 150, Math.max(0, textBottom - 250));
+  const shift = Math.min(150, Math.max(0, textBottom - 250));
 
   ctx.save();
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
   rr(ctx, 16, 16, W - 32, H - 32, 46); ctx.clip();
   ctx.fillStyle = '#f6f2ea'; ctx.fillRect(0, 0, W, H);
-  const scenes = { platform: sceneTrainPlatform, transfer: sceneTransfer, exit: sceneExit, bus: sceneBus, overview: sceneOverview, walk: sceneWalk };
-  p.shift = shift;
+  const scenes = { platform: sceneTrainPlatform, transfer: sceneTransfer, exit: sceneExit, bus: sceneBus, walk: sceneWalk };
   if (p.scene === 'walk') p.mapTop = textBottom + 14;
   ctx.save(); ctx.translate(0, p.scene === 'walk' ? 0 : shift);
   (scenes[p.scene] || sceneTrainPlatform)(ctx, p);
@@ -704,7 +657,8 @@ function composeVertical(sections, width = 900) {
   while (width > 400 && ((h => h > 16000 || h * width > 16e6)(94 + sections.length * 130 + cuts * (width * H / W + 24)))) width -= 20;
   const scale = width / W, ph = Math.round(H * scale), headH = 130, gap = 24, pad = 24;
   let total = pad;
-  sections.forEach(s => { total += headH + s.canvases.length * (ph + gap); });
+  const headOf = s => (s.title ? headH : 0); // 제목이 없으면 바로 첫 컷부터
+  sections.forEach(s => { total += headOf(s) + s.canvases.length * (ph + gap); });
   total += 70;
   const c = document.createElement('canvas');
   c.width = width; c.height = total;
@@ -712,10 +666,12 @@ function composeVertical(sections, width = 900) {
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, width, total);
   let y = pad;
   sections.forEach(s => {
+    if (s.title) {
     rr(ctx, 20, y + 10, width - 40, headH - 30, 50); fillStroke(ctx, s.color, 0);
     ctx.fillStyle = '#fff';
     fitText(ctx, s.title, width / 2, y + 10 + (headH - 30) / 2 + 2, width - 80, 54, '900');
-    y += headH;
+    }
+    y += headOf(s);
     s.canvases.forEach(cv => { ctx.drawImage(cv, 0, y, width, ph); y += ph + gap; });
   });
   ctx.fillStyle = '#888';
