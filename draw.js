@@ -528,80 +528,208 @@ function busBox(ctx, P, l, z, len, d, front) {
   fitText(ctx, d.busNo || M('버스'), x1 + fw / 2, yy(1.12), fw * 0.9, 74, '900');
   if (d.onBus) { ctx.fillStyle = '#20262d'; poly(ctx, face(0.03, 0.97, 2.5, 3.02)); ctx.fill(); ctx.fillStyle = '#fff'; fitText(ctx, M('{x} 방면', { x: d.onBus }), x1 + fw / 2, yy(2.75), fw * 0.9, 36, '900'); }
 }
-// 내린 정류장과 목적지(병원·학교 등)의 위치 관계. 위가 북쪽. 자료: data/bus/stop-spots.json
-// 목적지는 바깥선만 안다. 들어가는 문을 모르므로 걷는 길은 긋지 않는다
+// 걷는 길 약도: 역 출구 ↔ 버스 정류장, 버스 정류장 ↔ 목적지(병원 등) 입구. 자료: data/bus/exit-maps.json, stop-spots.json (정류장이 0,0인 [동, 북] m)
+// 필요한 길만 크게, 글자는 두세 개만 (사용자 요청 12-27). 정류장 앞 찻길이 가로로 눕게 돌려 그린다 — 위가 북쪽이 아니다.
+// 확인된 것만 그린다: 걷는 길, 횡단보도, 찻길의 방향과 폭, 길 가운데 승강장, 목적지 바깥선. 차로 수·건물·신호등은 자료가 없어 그리지 않는다.
+const flatPairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
+function sceneWalk(ctx, d) {
+  const m = d.map;
+  sceneRoute(ctx, d, { ways: m.e.map(e => ({ no: e[0], pts: flatPairs(e[1]).reverse(), cross: e[2].map(flatPairs) })), mid: !!m.i, away: !!m.back });
+}
 function sceneSpot(ctx, d) {
-  const { p: spots, b, x: xing, r: side } = d.spot, X0 = 22, X1 = W - 22;
-  // 맨 위 한 줄: 정류장이 목적지와 길 어느 쪽인지. 자료로 확인된 곳만 (tools/build_stop_spots.py 규칙 4)
+  const s = d.spot, first = s.p[0];
+  if (s.w) return sceneRoute(ctx, d, { ways: [{ pts: flatPairs(s.w[0]), cross: s.w[1].map(flatPairs) }], goal: first, mid: s.r === 'm', away: !d.board });
+  // 걷는 길을 모르는 곳은 어느 쪽인지만: 맨 위 한 줄은 자료로 확인된 곳만 (tools/build_stop_spots.py 규칙 4)
   const words = d.board
     ? { m: '도로 한가운데 정류장이에요', a: '{x} 맞은편 정류장이에요', x: '횡단보도 건너 정류장이에요', f: '{x} 바로 앞 정류장이에요', s: '{x} 쪽 정류장이에요' }
     : { m: '횡단보도 건너면 {x}', a: '길 건너편에 {x}', x: '횡단보도 건너면 {x}', f: '내리면 바로 앞에 {x}', s: '내린 쪽에 {x}' };
-  const note = side && M(words[side], { x: spots[0].name }), Y0 = d.mapTop + (note ? 86 : 0), Y1 = H - 54, FAR = 230;
-  const pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
-  // 보이는 범위: 정류장과 목적지. 아주 넓은 곳(대학교 등)은 정류장에서 230m 까지만
-  const lim = v => Math.max(-FAR, Math.min(FAR, v)), all = [[-25, -25], [25, 25], ...spots.flatMap(q => q.ring.map(p => p.map(lim)))];
-  const lo = [0, 1].map(i => Math.min(...all.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...all.map(p => p[i])));
-  const px = 110, py = 70, k = Math.min(5, (X1 - X0 - px * 2) / (hi[0] - lo[0]), (Y1 - Y0 - py * 2) / (hi[1] - lo[1]));
-  const ox = (X0 + X1) / 2 - k * (lo[0] + hi[0]) / 2, oy = (Y0 + Y1) / 2 + k * (lo[1] + hi[1]) / 2, at = ([x, y]) => [ox + x * k, oy - y * k];
-  const stroke = (pts, w, c) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
-  ctx.save();
-  if (note) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(X0, d.mapTop, X1 - X0, 86); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#b3261e'; fitText(ctx, note, W / 2, d.mapTop + 45, X1 - X0 - 40, 62, '900'); }
-  ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip();
-  ctx.fillStyle = '#e4ddcd'; ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
-  if (d.place) { // 정류장 앞 찻길 (방향과 폭이 확인된 곳만, 정류장 둘레만)
-    const q = d.place, t = q.h * Math.PI / 180, on = (a, l) => at([Math.sin(t) * a - Math.cos(t) * l, Math.cos(t) * a + Math.sin(t) * l]);
-    poly(ctx, [on(-45, q.r ? -q.r : 1.5), on(45, q.r ? -q.r : 1.5), on(45, q.l), on(-45, q.l)]); fillStroke(ctx, '#a9aeb3', 0);
+  sceneRoute(ctx, d, { ways: [], xing: (s.x || []).map(flatPairs), goal: first, mid: s.r === 'm', away: !d.board, note: s.r && M(words[s.r], { x: first.name }) });
+}
+function sceneRoute(ctx, d, { ways, xing = [], goal, mid, away, note }) {
+  const X0 = 22, X1 = W - 22, Y0 = d.mapTop + (note ? 92 : 0), Y1 = H - 54, q = d.place, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const seams = c => c.slice(1).map((p, i) => [c[i], p]).filter(s => dist(...s) > 5);
+  const cross = [...ways.flatMap(w => w.cross), ...xing].flatMap(seams);
+  // 찻길 방향: 정류장 자료, 없으면 길에서 처음 건너는 횡단보도와 직각
+  const lead = ways[0] && ways[0].cross.length ? seams(ways[0].cross[ways[0].cross.length - 1]) : [];
+  const zeb = mid && lead.length ? lead.reduce((a, b) => (dist([0, 0], b[1]) + dist([0, 0], b[0]) > dist([0, 0], a[1]) + dist([0, 0], a[0]) ? b : a)) : lead[0]; // 승강장 위 선이 아니라 먼저 건너는 쪽
+  let ux, uy;
+  const far = ways.length ? ways[0].pts[ways[0].pts.length - 1] : goal.ring.reduce((a, p) => (dist(p, [0, 0]) < dist(a, [0, 0]) ? p : a));
+  if (q) [ux, uy] = [Math.sin(q.h * Math.PI / 180), Math.cos(q.h * Math.PI / 180)];
+  else { const v = zeb ? [zeb[1][1] - zeb[0][1], zeb[0][0] - zeb[1][0]] : far, n = Math.hypot(...v) || 1; [ux, uy] = [v[0] / n, v[1] / n]; }
+  let up = -far[0] * uy + far[1] * ux < 0 ? -1 : 1; // 출구·목적지가 위로 오게
+  const loc = p => [up * (p[0] * ux + p[1] * uy), up * (-p[0] * uy + p[1] * ux)]; // [찻길을 따라, 위로]
+  const crossL = cross.map(s => s.map(loc)), over = s => Math.abs(s[1][1] - s[0][1]) > 1.6 * Math.abs(s[1][0] - s[0][0]); // 찻길을 건너는 선인가
+  // 찻길과 횡단보도 자리
+  let road = null, bars = [], half = 0; // half: 찻길 폭을 한쪽만 아는 곳
+  if (q) {
+    road = up > 0 ? [q.r ? -q.r : 1.5, q.l] : [-q.l, q.r || -1.5];
+    bars = q.x.map(a => a * up);
   }
-  spots.filter(q => q.ring.length > 2).forEach(q => { poly(ctx, q.ring.map(at)); fillStroke(ctx, q.kind === 'h' ? '#ffdcd8' : '#d5e8c8', 6, q.kind === 'h' ? '#d9534f' : '#6f9a5e'); });
-  const roads = b.map(a => pairs(a).map(at));
-  roads.forEach(q => stroke(q, 20, '#cfc6b2')); roads.forEach(q => stroke(q, 14, '#ffffff'));
-  xing.filter(a => !onPlatform(d.place, pairs(a))).forEach(a => {
-    const p = pairs(a).map(at);
-    for (let i = 0; i + 1 < p.length; i++) {
-      const [m, q] = [p[i], p[i + 1]], len = Math.hypot(q[0] - m[0], q[1] - m[1]); if (len < 10) continue;
-      ctx.save(); ctx.translate(...m); ctx.rotate(Math.atan2(q[1] - m[1], q[0] - m[0])); ctx.fillStyle = '#8f9499'; ctx.fillRect(0, -17, len, 34); ctx.fillStyle = '#fff';
-      const n = Math.max(2, Math.round(len / 13)), w = len / n; for (let j = 0; j < n; j++) ctx.fillRect(j * w + w * 0.2, -13, w * 0.6, 26);
-      ctx.restore();
-    }
-  });
-  // 정류장
-  const [sx, sy] = at([0, 0]), boxes = [], hit = (q, m = 6) => boxes.some(o => o[0] < q[2] + m && q[0] < o[2] + m && o[1] < q[3] + m && q[1] < o[3] + m);
-  const inside = (p, ring) => ring.reduce((v, a, i) => { const c = ring[(i + 1) % ring.length]; return (a[1] > p[1]) !== (c[1] > p[1]) && p[0] < (c[0] - a[0]) * (p[1] - a[1]) / (c[1] - a[1]) + a[0] ? !v : v; }, false);
-  const bw = 200, bh = 84, spotAt = q => { // 목적지 이름을 적을 자리: 바깥선 안에서 보이는 곳의 가운데
-    const ring = q.ring.map(at); if (ring.length < 3) return ring[0];
-    const pts = []; for (let x = X0 + 40; x < X1 - 30; x += 24) for (let y = Y0 + 40; y < Y1 - 30; y += 24) if (inside([x, y], ring)) pts.push([x, y]);
-    if (!pts.length) return [Math.max(X0 + 60, Math.min(X1 - 60, ring[0][0])), Math.max(Y0 + 60, Math.min(Y1 - 60, ring[0][1]))];
-    const c = [0, 1].map(i => pts.reduce((v, p) => v + p[i], 0) / pts.length);
-    return pts.reduce((v, p) => (Math.hypot(p[0] - c[0], p[1] - c[1]) < Math.hypot(v[0] - c[0], v[1] - c[1]) ? p : v));
+  const used = crossL.filter(over);
+  if (q) bars = bars.map(a => { const c = used.map(s => (s[0][0] + s[1][0]) / 2).filter(v => Math.abs(v - a) < 14); return c.length ? c.reduce((x, y) => x + y) / c.length : a; });
+  else if (mid && zeb) {
+    const z = zeb.map(loc), l = z.map(p => p[1]).sort((a, b) => a - b);
+    // 승강장 건너편은 폭을 모르므로 조금만 그리고 흐린다
+    if (over(z)) { half = Math.abs(l[0]) > Math.abs(l[1]) ? -1 : 1; road = half > 0 ? [-15, Math.max(l[1], 8)] : [Math.min(l[0], -8), 15]; bars = [(z[0][0] + z[1][0]) / 2]; }
+  }
+  const loose = crossL.filter(s => !(road && (bars.some(a => Math.abs((s[0][0] + s[1][0]) / 2 - a) < 14) && over(s) && Math.min(s[0][1], s[1][1]) < road[1] && Math.max(s[0][1], s[1][1]) > road[0]
+    || mid && !over(s) && Math.abs(s[0][1]) < 9 && Math.abs(s[1][1]) < 9)));
+  const isle = mid && road ? [-3.2, 3.2] : null;
+  // 길 가운데 승강장 위에서는 승강장 한가운데로 걷는 것으로 그린다 (자료의 선은 몇 m 어긋나 있다)
+  const onRoad = p => isle && Math.abs(p[1]) < 9 && Math.abs(p[1]) < Math.min(-road[0], road[1]) - 1;
+  // 찻길 안쪽으로 몇 m 들어간 점은 길가로 옮긴다: 길가 정류장이면 앞 찻길을 건너기 전은 정류장 쪽, 건넌 뒤는 건너편 (횡단보도 말고는 찻길 위를 걷지 않게)
+  const zebra = (a, b) => road && over([a, b]) && Math.abs(b[1] - a[1]) >= 6 && bars.some(x => Math.abs(x - (a[0] + b[0]) / 2) < 14);
+  const curb = p => {
+    if (!road || half) return p;
+    const at1 = p.findIndex((v, i) => i + 1 < p.length && zebra(v, p[i + 1])), [e0, e1] = [road[0] - 0.5, road[1] + 0.5], [mine, yon] = Math.abs(e0) < Math.abs(e1) ? [e0, e1] : [e1, e0];
+    return p.map((v, i) => (v[1] <= road[0] || v[1] >= road[1] || Math.abs(v[0]) > 60 || !i || isle && !v[1] ? v : [v[0], isle ? (v[1] - road[0] < road[1] - v[1] ? e0 : e1) : at1 < 0 || i <= at1 ? mine : yon]));
   };
-  const aim = spotAt(spots[0]), al = Math.hypot(aim[0] - sx, aim[1] - sy) || 1; // 이름판은 목적지 반대쪽에 두어 사이를 비운다
-  const bx = Math.max(X0 + bw / 2 + 8, Math.min(X1 - bw / 2 - 8, sx - (aim[0] - sx) / al * 125)), by = Math.max(Y0 + bh / 2 + 8, Math.min(Y1 - bh / 2 - 8, sy - (aim[1] - sy) / al * 78));
-  stroke([[bx, by], [sx, sy]], 10, '#7c8389');
-  circle(ctx, sx, sy, 17, d.line.color, 5, '#fff'); circle(ctx, sx, sy, 7, '#ffffff', 0);
-  rr(ctx, bx - bw / 2, by - bh / 2, bw, bh, 12); fillStroke(ctx, d.line.color, 4);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = isLight(d.line.color) ? '#222' : '#fff';
-  fitText(ctx, M('버스 정류장'), bx, by - 17, bw - 16, 34, '900');
-  fitText(ctx, M(d.board ? '타는 곳' : '내린 곳'), bx, by + 21, bw - 16, 32, '900');
-  boxes.push([bx - bw / 2, by - bh / 2, bx + bw / 2, by + bh / 2], [sx - 20, sy - 20, sx + 20, sy + 20]);
-  // 목적지 이름
-  spots.forEach((q, i) => {
-    const [cx, cy] = i ? spotAt(q) : aim, point = q.ring.length < 3, h = q.kind === 'h', c = h ? '#d9534f' : '#4f7f3f';
-    ctx.font = `900 46px ${FONT}`;
-    const w = Math.min(460, textW(ctx, q.name) + (h ? 100 : 44)), ht = 78;
-    const cand = [[0, 0], [0, -90], [0, 90], [-120, 0], [120, 0], [0, -150], [0, 150], [-220, 0], [220, 0], [-220, -90], [220, -90], [-220, 90], [220, 90]].map(([u, v]) => {
-      const x = Math.max(X0 + w / 2 + 8, Math.min(X1 - w / 2 - 8, cx + u)), y = Math.max(Y0 + ht / 2 + 8, Math.min(Y1 - ht / 2 - 8, cy + (point && !u && !v ? -64 : v)));
-      return [x - w / 2, y - ht / 2, x + w / 2, y + ht / 2];
-    });
-    const box = cand.find(o => !hit(o)); if (!box) return;
-    boxes.push(box);
-    const [mx, my] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-    if (point) { stroke([[cx, cy], [mx, my]], 8, c); circle(ctx, cx, cy, 15, c, 5, '#fff'); }
-    rr(ctx, box[0], box[1], w, ht, 14); fillStroke(ctx, '#ffffff', 6, c);
-    if (h) { ctx.fillStyle = c; ctx.fillRect(box[0] + 32, my - 21, 14, 42); ctx.fillRect(box[0] + 18, my - 7, 42, 14); }
-    ctx.fillStyle = '#222'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; fitText(ctx, q.name, mx + (h ? 28 : 0), my + 2, w - (h ? 84 : 28), 46, '900');
+  const lines = ways.map(w => { const p = w.pts.map(loc); p[0] = [0, 0]; return { ...w, p: curb(p.map(v => (onRoad(v) ? [v[0], 0] : v))) }; });
+  if (road) lines.forEach(w => { // 횡단보도를 건너는 선은 줄무늬 가운데로
+    for (let i = 0; i + 1 < w.p.length; i++) { const s = [w.p[i], w.p[i + 1]]; if (!over(s) || Math.abs(s[1][1] - s[0][1]) < 6) continue; const a = bars.find(b => Math.abs(b - (s[0][0] + s[1][0]) / 2) < 14); if (a !== undefined) { w.p[i] = i ? [a, s[0][1]] : s[0]; w.p[i + 1] = i + 2 < w.p.length ? [a, s[1][1]] : s[1]; if (!i) w.p.splice(1, 0, [a, 0]), i++; } }
   });
+  const ring = goal ? goal.ring.map(loc) : [];
+  // 보이는 범위: 길과 정류장, 목적지 쪽으로 조금
+  const end = lines.length ? lines[0].p[lines[0].p.length - 1] : loc(far);
+  const box = [[-9, -5], [9, 5], ...lines.flatMap(w => w.p), end, ...(goal ? [[end[0], end[1] + 14]] : [])];
+  if (road && (isle || lines.some(w => w.cross.length))) box.push([0, Math.max(road[0], -24)], [0, Math.min(road[1], 24)]);
+  if (isle) { const near = bars.reduce((a, b) => (a === null || Math.abs(b) < Math.abs(a) ? b : a), null); box.push([near !== null && near > 0 ? -24 : 24, 0]); } // 승강장이 보이게
+  else if (road && q) box.push([0, up * 11]); // 버스가 설 자리
+  const lo = [0, 1].map(i => Math.min(...box.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...box.map(p => p[i])));
+  const px = 120, pt = goal ? 150 : 130, pb = 60, k = Math.min(20, (X1 - X0 - px * 2) / (hi[0] - lo[0]), (Y1 - Y0 - pt - pb) / (hi[1] - lo[1]));
+  const ky = Math.min(Math.max(k, 12), 2.4 * k, (Y1 - Y0 - pt - pb) / (hi[1] - lo[1])); // 옆으로 긴 길은 위아래를 늘려 찻길과 횡단보도가 크게 보이게
+  const ox = (X0 + X1) / 2 - k * (lo[0] + hi[0]) / 2, oy = (Y0 + pt + Y1 - pb) / 2 + ky * (lo[1] + hi[1]) / 2, at = ([x, y]) => [ox + x * k, oy - y * ky];
+  const stroke = (pts, w, c) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+  const band = (a1, a2, l1, l2, c) => { const [x1, y1] = at([a1, l1]), [x2, y2] = at([a2, l2]); ctx.fillStyle = c; ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)); };
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (note) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(X0, d.mapTop, X1 - X0, 92); ctx.fillStyle = '#b3261e'; fitText(ctx, note, W / 2, d.mapTop + 48, X1 - X0 - 40, 68, '900'); }
+  ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip();
+  ctx.fillStyle = '#efe8d8'; ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+  if (ring.length > 2) { poly(ctx, ring.map(at)); fillStroke(ctx, goal.kind === 'h' ? '#ffd3cd' : '#cfe6bf', 8, goal.kind === 'h' ? '#d9534f' : '#6f9a5e'); }
+  // 정류장 앞 찻길. 멀리는 굽었는지 모르므로 양 끝을 흐리게
+  const zw = Math.max(3.4, 34 / k), busy = []; // zw: 횡단보도 폭의 반
+  const isleH = Math.max(2.6, 32 / ky);
+  let a1 = 0, a2 = 0;
+  if (road) {
+    a1 = Math.min(-45, ...bars.filter(a => a > -90).map(a => a - 20)); a2 = Math.max(45, ...bars.filter(a => a < 90).map(a => a + 20)); const [xa] = at([a1, 0]), [xb] = at([a2, 0]);
+    const fade = c => { const g = ctx.createLinearGradient(xa, 0, xb, 0), e = 12 / (a2 - a1); g.addColorStop(0, c + '00'); g.addColorStop(e, c); g.addColorStop(1 - e, c); g.addColorStop(1, c + '00'); return g; };
+    band(a1, a2, road[0] - (half > 0 ? 0 : 14 / ky), road[1] + (half < 0 ? 0 : 14 / ky), fade('#b9b1a0')); band(a1, a2, road[0], road[1], fade('#7f868c'));
+    if (half) { const y1 = at([0, half > 0 ? road[0] : road[1]])[1], y2 = at([0, half > 0 ? road[0] + 9 : road[1] - 9])[1], g = ctx.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, '#efe8d8'); g.addColorStop(1, '#efe8d800'); ctx.fillStyle = g; ctx.fillRect(xa, Math.min(y1, y2) - 1, xb - xa, Math.abs(y2 - y1) + 2); }
+    const seen = bars.filter(a => a > a1 && a < a2);
+    if (isle) { // 승강장: 횡단보도에서 끝난다
+      const left = Math.max(a1 + 12, ...seen.filter(a => a < 0).map(a => a + zw)), right = Math.min(a2 - 12, ...seen.filter(a => a >= 0).map(a => a - zw));
+      const w = Math.min(left, -4), e = Math.max(right, 4);
+      band(w, e, -isleH - 5 / ky, isleH + 5 / ky, '#5b6167'); band(w, e, -isleH, isleH, '#ffe9a8');
+    }
+    seen.forEach(a => {
+      const l1 = half > 0 ? -isleH : road[0], l2 = half < 0 ? isleH : road[1], n = Math.max(3, Math.round((l2 - l1) * ky / 36)), h = (l2 - l1) / n;
+      for (let i = 0; i < n; i++) band(a - zw, a + zw, l1 + (i + 0.2) * h, l1 + (i + 0.72) * h, '#ffffff');
+      const [x1, y1] = at([a - zw, road[1]]), [x2, y2] = at([a + zw, road[0]]); busy.push([x1, y1, x2, y2]);
+    });
+  }
+  // 그 밖의 횡단보도: 건너는 자리에만 찻길을 조금 그린다
+  const done = [];
+  loose.forEach(s => {
+    const [a, b] = s.map(at), len = dist(a, b);
+    if (len < 24 || done.some(o => Math.min(dist(o[0], a) + dist(o[1], b), dist(o[0], b) + dist(o[1], a)) < 30)) return;
+    done.push([a, b]);
+    ctx.save(); ctx.translate(...a); ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+    const g = ctx.createLinearGradient(0, -130, 0, 130); g.addColorStop(0, '#7f868c00'); g.addColorStop(0.25, '#7f868c'); g.addColorStop(0.75, '#7f868c'); g.addColorStop(1, '#7f868c00');
+    ctx.fillStyle = g; ctx.fillRect(0, -130, len, 260); ctx.fillStyle = '#ffffff';
+    const n = Math.max(3, Math.round(len / 30)), w = len / n; for (let i = 0; i < n; i++) ctx.fillRect((i + 0.2) * w, -38, w * 0.55, 76);
+    ctx.restore();
+  });
+  // 걷는 길과 가는 쪽 화살표
+  const way = lines.map(w => (away ? w.p : [...w.p].reverse()).map(at));
+  way.forEach(p => stroke(p, 34, '#ffffff')); way.forEach(p => stroke(p, 20, '#e53935'));
+  const trail = p => p.slice(1).reduce((a, b, i) => a + dist(p[i], b), 0);
+  way.forEach(p => {
+    const parts = p.slice(1).map((b, i) => [p[i], b]).filter(s => dist(...s) > 150), last = p[p.length - 1], prev = [...p].reverse().find(v => dist(v, last) > 30) || p[0];
+    const tip = (x, y, a, z) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); poly(ctx, [[-24 * z, -34 * z], [30 * z, 0], [-24 * z, 34 * z]]); fillStroke(ctx, '#e53935', 6, '#fff'); ctx.restore(); };
+    const doors = goal ? [] : [p[0], last]; // 출구 그림에 가리는 화살표는 그리지 않는다
+    parts.filter(([a, b]) => !doors.some(v => dist(v, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) < 90)).forEach(([a, b]) => tip((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[1] - a[1], b[0] - a[0]), 0.9));
+    if (goal && away && trail(p) > 50) tip(...last, Math.atan2(last[1] - prev[1], last[0] - prev[0]), trail(p) > 110 ? 1.25 : 0.8);
+  });
+  const trace = way.flatMap(p => p.slice(1).flatMap((b, i) => { const n = Math.ceil(dist(p[i], b) / 10) || 1; return Array.from({ length: n + 1 }, (_, j) => [lerp(p[i][0], b[0], j / n), lerp(p[i][1], b[1], j / n)]); }));
+  const [sx, sy] = at([0, 0]), boxes = [], soft = []; // soft: 가려도 되는 것
+  // 버스: 정류장 앞 찻길에, 가는 쪽을 보게
+  if (road && q && d.busNo) {
+    const h = 92, w = 190, dir = up, l = up * (Math.max(isle ? isleH : 1.5, 1.5) + (h / 2 + 12) / ky), y = at([0, l])[1];
+    const room = Math.abs(at([0, up > 0 ? road[1] : road[0]])[1] - y) + 16 >= h / 2;
+    const x = [0, -60, 60, -130, 130, -200, 200, -270, 270].map(v => sx + v).find(x => x - w / 2 > Math.max(X0 + 10, at([a1 + 6, 0])[0]) && x + w / 2 < Math.min(X1 - 10, at([a2 - 6, 0])[0]) && !busy.some(b => b[0] < x + w / 2 + 8 && x - w / 2 - 8 < b[2]) && !trace.some(p => Math.abs(p[0] - x) < w / 2 + 14 && Math.abs(p[1] - y) < h / 2 + 14));
+    if (room && x) { routeBus(ctx, x, y, w, h, dir, d); boxes.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]); }
+  }
+  // 자동차: 승강장 양쪽이 모두 찻길임을 보인다 (위에서 본 모습이라 어느 쪽으로 가는지는 나타내지 않는다)
+  if (isle) for (const [l1, l2] of [[isleH, road[1]], [road[0], -isleH]]) {
+    const y = at([0, (l1 + l2) / 2])[1]; if ((l2 - l1) * ky < 74) continue;
+    let n = 0;
+    for (const v of [150, -150, 290, -290, 430, -430]) {
+      const x = sx + v, o = [x - 58, y - 29, x + 58, y + 29];
+      if (n > 1 || Math.abs(v) > 36 * k || o[0] < X0 + 8 || o[2] > X1 - 8 || [...busy, ...boxes].some(b => b[0] < o[2] + 14 && o[0] - 14 < b[2] && b[1] < o[3] + 6 && o[1] - 6 < b[3]) || trace.some(p => p[0] > o[0] - 24 && p[0] < o[2] + 24 && p[1] > o[1] - 24 && p[1] < o[3] + 24)) continue;
+      rr(ctx, o[0], o[1], 116, 58, 18); fillStroke(ctx, n ? '#f5f5f5' : '#c5ccd3', 4);
+      for (const u of [24, 76]) { rr(ctx, o[0] + u, o[1] + 9, 16, 40, 5); fillStroke(ctx, '#55606b', 2); }
+      soft.push(o); n++;
+    }
+  }
+  // 정류장 자리
+  circle(ctx, sx, sy, 22, d.line.color, 6, '#fff'); circle(ctx, sx, sy, 9, '#ffffff', 0);
+  boxes.push([sx - 24, sy - 24, sx + 24, sy + 24]);
+  // 출구: 지붕 있는 계단 입구와 노란 번호
+  lines.filter(w => w.no).forEach(w => {
+    const [x, y0] = at(w.p[w.p.length - 1]), y = Math.max(Y0 + 104, y0);
+    rr(ctx, x - 58, y - 8, 116, 52, 6); fillStroke(ctx, '#5c646c', 4);
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#b9b4a7' : '#d6d0c2'; ctx.fillRect(x - 46, y + 4 + i * 12, 92, 12); }
+    ctx.font = `900 66px ${FONT}`;
+    const t = M('{n}번 출구', { n: w.no }), tw = Math.min(330, textW(ctx, t) + 36), tx = Math.max(X0 + tw / 2 + 8, Math.min(X1 - tw / 2 - 8, x));
+    rr(ctx, tx - tw / 2, y - 98, tw, 92, 10); fillStroke(ctx, '#ffd400', 6); ctx.fillStyle = '#222'; fitText(ctx, t, tx, y - 50, tw - 24, 66, '900');
+    boxes.push([tx - tw / 2, y - 98, tx + tw / 2, y + 46]);
+  });
+  // 글자판: 길·횡단보도·다른 그림을 가장 적게 가리면서 그 자리에 가까운 곳
+  const inRing = p => ring.reduce((v, a, i) => { const c = ring[(i + 1) % ring.length]; return (a[1] > p[1]) !== (c[1] > p[1]) && p[0] < (c[0] - a[0]) * (p[1] - a[1]) / (c[1] - a[1]) + a[0] ? !v : v; }, false);
+  const back = ([x, y]) => [(x - ox) / k, (oy - y) / ky];
+  const sign = (text, [ax, ay], size, maxW, look, home, tail) => {
+    ctx.font = `900 ${size}px ${FONT}`;
+    const pad = look.cross ? 84 : 0, w = Math.min(maxW, textW(ctx, text) + 48 + pad), h = size * 1.45;
+    let best = null;
+    for (let y = Y0 + h / 2 + 10; y <= Y1 - h / 2 - 10; y += 14) for (let x = X0 + w / 2 + 10; x <= X1 - w / 2 - 10; x += 20) {
+      const o = [x - w / 2, y - h / 2, x + w / 2, y + h / 2], lap = (b, g) => Math.max(0, Math.min(o[2] + g, b[2]) - Math.max(o[0] - g, b[0])) * Math.max(0, Math.min(o[3] + g, b[3]) - Math.max(o[1] - g, b[1]));
+      const c = trace.filter(p => p[0] > o[0] - 26 && p[0] < o[2] + 26 && p[1] > o[1] - 26 && p[1] < o[3] + 26).length * 60 + boxes.reduce((s, b) => s + (lap(b, 8) ? 900 : 0) + lap(b, 8) / 20, 0) + busy.reduce((s, b) => s + lap(b, 0) / 14, 0) + soft.reduce((s, b) => s + (lap(b, 0) ? 60 : 0), 0)
+        + Math.hypot(Math.max(0, o[0] - ax, ax - o[2]), Math.max(0, o[1] - ay, ay - o[3])) * 1.2 + Math.hypot(x - ax, y - ay) * 0.2 + (home && !home([x, y]) ? 160 : 0);
+      if (!best || c < best[0]) best = [c, x, y, o];
+    }
+    if (!best) return;
+    const [, x, y, o] = best;
+    if (tail && dist([x, y], [ax, ay]) > h / 2 + 10) stroke([[x, y], [ax, ay]], 12, look.edge);
+    boxes.push(o);
+    return () => {
+      rr(ctx, o[0], o[1], w, h, 16); fillStroke(ctx, look.fill, 7, look.edge);
+      if (look.cross) { ctx.fillStyle = look.edge; const s = size * 0.42; ctx.fillRect(o[0] + 52 - s / 3, y - s, s * 2 / 3, s * 2); ctx.fillRect(o[0] + 52 - s, y - s / 3, s * 2, s * 2 / 3); }
+      ctx.fillStyle = look.ink; fitText(ctx, text, x + pad / 2, y + 3, w - 30 - pad, size, '900');
+    };
+  };
+  const signs = [];
+  if (goal) {
+    const h = goal.kind === 'h', c = h ? '#c9302c' : '#4f7f3f', a = at(end);
+    if (ways.length) boxes.push([a[0] - 40, a[1] - 40, a[0] + 40, a[1] + 40]);
+    const dot = ring.length < 3 && !ways.length; // 점으로만 아는 곳: 걷는 길이 있으면 그 끝에 이름만
+    if (dot) circle(ctx, ...at(ring[0]), 20, c, 6, '#fff');
+    signs.push(sign(goal.name, dot ? at(ring[0]) : a, 78, 620, { fill: '#ffffff', edge: c, ink: '#222', cross: h }, ring.length > 2 && (([x, y]) => inRing(back([x, y]))), dot));
+  }
+  const dark = shade(d.line.color, -0.35);
+  signs.push(sign(M(away ? '내린 곳' : '타는 곳'), [sx, sy], 66, 420, { fill: d.line.color, edge: dark, ink: isLight(d.line.color) ? '#222' : '#fff' }, ring.length > 2 && !inRing([0, 0]) && (p => !inRing(back(p))), true));
+  circle(ctx, sx, sy, 22, d.line.color, 6, '#fff'); circle(ctx, sx, sy, 9, '#ffffff', 0);
+  signs.forEach(f => f && f());
   ctx.restore();
   mapCredit(ctx);
+}
+// 옆에서 본 버스. dir 1 = 오른쪽으로 간다
+function routeBus(ctx, x, y, w, h, dir, d) {
+  const c = d.line.color, l = x - w / 2, t = y - h / 2;
+  for (const u of [0.22, 0.78]) circle(ctx, l + w * u, t + h - 8, 13, '#333', 4);
+  rr(ctx, l, t, w, h - 12, 14); fillStroke(ctx, c, 5);
+  for (let i = 0; i < 4; i++) { rr(ctx, l + 14 + i * (w - 24) / 4, t + 9, (w - 24) / 4 - 8, 20, 4); fillStroke(ctx, (dir > 0 ? i === 3 : i === 0) ? '#fff3b0' : '#dfeaf2', 2); }
+  ctx.fillStyle = isLight(c) ? '#222' : '#fff'; fitText(ctx, d.busNo, x, t + 55, w - 20, 46, '900');
 }
 // 자료 출처는 이용 조건이라 작게 남긴다
 function mapCredit(ctx) {
@@ -660,93 +788,6 @@ function sceneBus(ctx, d) {
 
 /* ---------- 글자 ---------- */
 // runs: [{t:'글자', c:'#색'}] 을 maxW 폭에 맞게 크기와 줄바꿈을 정한다.
-// 지하철 출구 → 버스 정류장 약도. 위가 북쪽. 자료: data/bus/exit-maps.json (정류장이 0,0인 m 단위)
-// 확인된 것만 그린다: 걷는 길·큰길 횡단보도·출구·정류장 번호. 출구를 나와 오른쪽/왼쪽은 알 수 없어 쓰지 않는다.
-// 자료에는 길 가운데 승강장도 횡단보도로 적힌 곳이 많다: 찻길과 나란하고 정류장 옆인 것은 줄무늬를 그리지 않는다
-function onPlatform(place, line) {
-  if (!place || !place.r) return false;
-  const a = line[0], b = line[line.length - 1], t = place.h * Math.PI / 180, x = b[0] - a[0], y = b[1] - a[1], n = Math.hypot(x, y) || 1;
-  const off = p => Math.abs(-p[0] * Math.cos(t) + p[1] * Math.sin(t)); // 찻길 방향 축에서 옆으로 떨어진 거리
-  return Math.abs((x * Math.sin(t) + y * Math.cos(t)) / n) > 0.85 && off(a) < 8 && off(b) < 8;
-}
-function sceneWalk(ctx, d) {
-  const m = d.map, X0 = 22, X1 = W - 22, Y0 = d.mapTop, Y1 = H - 54;
-  const pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
-  const ways = m.e.map(e => ({ no: e[0], pts: pairs(e[1]), cross: e[2].map(pairs) }));
-  const all = [[0, 0], ...ways.flatMap(w => w.pts)];
-  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
-  const lo = [Math.min(...xs), Math.min(...ys)], hi = [Math.max(...xs), Math.max(...ys)];
-  const px = 85, pt = 85, pb = 90;
-  const k = Math.min(5, (X1 - X0 - px * 2) / Math.max(1, hi[0] - lo[0]), (Y1 - Y0 - pt - pb) / Math.max(1, hi[1] - lo[1]));
-  const ox = (X0 + X1) / 2 - k * (lo[0] + hi[0]) / 2, oy = (Y0 + pt + Y1 - pb) / 2 + k * (lo[1] + hi[1]) / 2;
-  const at = ([x, y]) => [ox + x * k, oy - y * k];
-  const stroke = (pts, w, c, cap = 'round') => {
-    ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
-    ctx.lineCap = cap; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
-  };
-  ctx.save();
-  ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip();
-  ctx.fillStyle = '#e4ddcd'; ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
-  const roads = m.b.map(b => pairs(b).map(at));
-  roads.forEach(r => stroke(r, 22, '#cfc6b2')); roads.forEach(r => stroke(r, 16, '#ffffff'));
-  // 정류장 앞 찻길: 방향과 폭이 확인된 곳만, 정류장 둘레만 (멀리는 굽었는지 모른다)
-  if (d.place) {
-    const q = d.place, t = q.h * Math.PI / 180, on = (a, l) => at([Math.sin(t) * a - Math.cos(t) * l, Math.cos(t) * a + Math.sin(t) * l]);
-    const lane = (l1, l2) => { poly(ctx, [on(-28, l1), on(28, l1), on(28, l2), on(-28, l2)]); fillStroke(ctx, '#a9aeb3', 0); };
-    lane(1.5, q.l); if (q.r) lane(-q.r, -1.5);
-  }
-  // 횡단보도: 건너는 자리에만 찻길을 조금 그리고 흰 줄을 넣는다
-  const done = new Set();
-  ways.forEach(w => w.cross.forEach(c => {
-    const p = c.map(at);
-    for (let i = 0; i + 1 < p.length; i++) {
-      if (onPlatform(d.place, [c[i], c[i + 1]])) continue;
-      const [a, b] = [p[i], p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), id = [a, b].map(q => q.map(Math.round).join()).sort().join('|');
-      if (len < 12 || done.has(id)) continue;
-      done.add(id);
-      ctx.save(); ctx.translate(...a); ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
-      ctx.fillStyle = '#8f9499'; ctx.fillRect(0, -34, len, 68);
-      ctx.fillStyle = '#ffffff';
-      const n = Math.max(2, Math.round(len / 16)), s = len / n;
-      for (let q = 0; q < n; q++) ctx.fillRect(q * s + s * 0.2, -26, s * 0.6, 52);
-      ctx.restore();
-    }
-  }));
-  // 걷는 길
-  ways.forEach(w => stroke(w.pts.map(at), 22, '#ffffff')); ways.forEach(w => stroke(w.pts.map(at), 13, '#e53935'));
-  ways.forEach(w => { // 가운데쯤에 화살표
-    const p = w.pts.map(at); let best = [0, 0];
-    for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); if (l > best[0]) best = [l, i]; }
-    if (best[0] < 60) return;
-    const [a, b] = m.back ? [p[best[1] + 1], p[best[1]]] : [p[best[1]], p[best[1] + 1]]; // back: 정류장에서 역으로
-    ctx.save(); ctx.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
-    poly(ctx, [[-20, -26], [24, 0], [-20, 26]]); fillStroke(ctx, '#e53935', 4, '#fff'); ctx.restore();
-  });
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const [sx, sy] = at([0, 0]);
-  // 출구, 타는 정류장
-  ways.forEach(w => {
-    const [x, y] = at(w.pts[0]);
-    // 지붕 있는 계단 입구와 노란 번호 (정류장 그림의 출구와 같은 모양)
-    rr(ctx, x - 40, y - 6, 80, 42, 5); fillStroke(ctx, '#5c646c', 3);
-    for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#b9b4a7' : '#d6d0c2'; ctx.fillRect(x - 32, y + 6 + i * 9, 64, 9); }
-    rr(ctx, x - 40, y - 62, 80, 62, 8); fillStroke(ctx, '#ffd400', 5); ctx.fillStyle = '#222'; fitText(ctx, w.no, x, y - 29, 70, 54, '900');
-  });
-  // 정류장 표지는 걷는 길·출구를 가장 적게 가리는 쪽에 둔다
-  const cover = ways.flatMap(w => { const p = w.pts.map(at), o = []; for (let i = 0; i + 1 < p.length; i++) { const n = Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 8) || 1; for (let j = 0; j <= n; j++) o.push([lerp(p[i][0], p[i + 1][0], j / n), lerp(p[i][1], p[i + 1][1], j / n)]); } return o; });
-  const [bx, by] = [[0, 58], [84, 0], [-84, 0], [0, -58], [84, 50], [-84, 50], [84, -50], [-84, -50]]
-    .map(([u, v]) => [Math.max(X0 + 72, Math.min(X1 - 72, sx + u)), Math.max(Y0 + 46, Math.min(Y1 - 46, sy + v))])
-    .map(q => [...q, cover.filter(p => Math.abs(p[0] - q[0]) < 74 && Math.abs(p[1] - q[1]) < 48).length])
-    .reduce((m, q) => (q[2] < m[2] ? q : m));
-  circle(ctx, sx, sy, 13, d.line.color, 4); circle(ctx, sx, sy, 5, '#ffffff', 0);
-  rr(ctx, bx - 66, by - 40, 132, 80, 12); fillStroke(ctx, d.line.color, 4);
-  ctx.fillStyle = isLight(d.line.color) ? '#222' : '#fff';
-  fitText(ctx, d.busNo, bx, by - 14, 118, 40, '900');
-  fitText(ctx, M(m.back ? '내린 곳' : '타는 곳'), bx, by + 21, 118, 32, '900');
-  ctx.restore();
-  mapCredit(ctx);
-}
-
 function layoutRuns(ctx, runs, maxW, maxSize, minSize, maxLines, weight) {
   // 공백에서만 줄을 바꾼다. 색이 다른 조각이라도 공백 없이 붙어 있으면 한 단어로 본다.
   const pieces = [];

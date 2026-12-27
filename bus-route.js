@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261227m';
+  const DATA_V = '20261227n';
   let D = null;
   let loading = null;
 
@@ -61,7 +61,7 @@
     for (const [k, v] of Object.entries(sd ? sd.stops : {})) {
       const s = stops[gidOf[k[0]][+k.slice(1)]];
       if (s.spot) continue;
-      s.spot = { r: v.r, b: v.b || [], x: v.x || [], p: v.p.map(([name, i]) => ({ name, kind: sd.spots[i][0], ring: sd.spots[i][1].reduce((a, c, j, q) => (j % 2 ? a : [...a, [(q[j + 1] - s.lon) * 0.882, (c - s.lat) * 1.11]]), []) })) };
+      s.spot = { r: v.r, w: v.w, x: v.x || [], p: v.p.map(([name, i]) => ({ name, kind: sd.spots[i][0], ring: sd.spots[i][1].reduce((a, c, j, q) => (j % 2 ? a : [...a, [(q[j + 1] - s.lon) * 0.882, (c - s.lat) * 1.11]]), []) })) };
     }
     const routes = [];  // { reg, name, seq:[gid], turn, type }
     for (const [reg, d] of Object.entries(regs))
