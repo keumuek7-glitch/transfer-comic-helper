@@ -493,12 +493,6 @@ function sceneStopPlace(ctx, d) {
     rr(ctx, x - 40 * k, y - 122 * k, 80 * k, 64 * k, 8); fillStroke(ctx, '#ffd400', 4);
     ctx.fillStyle = '#222'; fitText(ctx, no, x, y - 88 * k, 70 * k, 56 * k, '900');
   }));
-  (d.others ? p.o || [] : []).forEach(([no, a, l]) => put(a, l, 104, 142, (x, y, k) => { // 여기서 타지 않는 옆 정류장
-    limb(ctx, [[x, y], [x, y - 60 * k]], 7, '#7c8389');
-    rr(ctx, x - 52 * k, y - 142 * k, 104 * k, 84 * k, 10); fillStroke(ctx, '#d5d8dc', 3); ctx.fillStyle = '#444';
-    fitText(ctx, arsText(no), x, y - 122 * k, 94 * k, 28 * k, '900');
-    ctx.fillStyle = '#c0392b'; ctx.font = `900 ${46 * k}px ${FONT}`; ctx.fillText('✕', x, y - 82 * k);
-  }));
   if (!d.noBus) things.push([Z0 + 0.5, () => busBox(ctx, P, C + 0.35, s > 0 ? Z0 - 0.4 : Z0 + 0.9, 6.2, d, s < 0)]);
   things.sort((a, b) => b[0] - a[0]).forEach(t => t[1]());
 
@@ -511,7 +505,7 @@ function sceneStopPlace(ctx, d) {
   limb(ctx, [[gx, gy], [gx, 470], [px, sy + sh]], 12, '#7c8389');
   rr(ctx, sx, sy, sw, sh, 14); fillStroke(ctx, sc, 5);
   ctx.fillStyle = isLight(sc) ? '#222' : '#fff';
-  const rows = d.toward ? [[d.busNo || M('버스'), 62], [d.bound ? M('{x}행', { x: d.toward }) : M('{x} 방면', { x: d.toward }), 76]] : [!d.noBus && [d.busNo || M('버스'), 62], [d.station, d.noBus ? 76 : 50], d.ars && [arsText(d.ars), 40]].filter(Boolean);
+  const rows = d.toward ? [[d.busNo || M('버스'), 62], [d.bound ? M('{x}행', { x: d.toward }) : M('{x} 방면', { x: d.toward }), 76]] : [!d.noBus && [d.busNo || M('버스'), 62], [d.station, d.noBus ? 76 : 50]].filter(Boolean);
   let y = sy + (sh - rows.reduce((a, q) => a + q[1] * 1.04, 0)) / 2;
   rows.forEach(([t, fs]) => { fitText(ctx, t, sx + sw / 2, y + fs * 0.54, sw - 28, fs, '900'); y += fs * 1.04; });
   drawAttendant(ctx, gx + u * 70, 842, 0.56, u);
@@ -537,7 +531,12 @@ function busBox(ctx, P, l, z, len, d, front) {
 // 내린 정류장과 목적지(병원·학교 등)의 위치 관계. 위가 북쪽. 자료: data/bus/stop-spots.json
 // 목적지는 바깥선만 안다. 들어가는 문을 모르므로 걷는 길은 긋지 않는다
 function sceneSpot(ctx, d) {
-  const { p: spots, b, x: xing } = d.spot, X0 = 22, X1 = W - 22, Y0 = d.mapTop, Y1 = H - 54, FAR = 230;
+  const { p: spots, b, x: xing, r: side } = d.spot, X0 = 22, X1 = W - 22;
+  // 맨 위 한 줄: 정류장이 목적지와 길 어느 쪽인지. 자료로 확인된 곳만 (tools/build_stop_spots.py 규칙 4)
+  const words = d.board
+    ? { m: '도로 한가운데 정류장이에요', a: '{x} 맞은편 정류장이에요', f: '{x} 바로 앞 정류장이에요', s: '{x} 쪽 정류장이에요' }
+    : { m: '횡단보도 건너면 {x}', a: '길 건너편에 {x}', f: '내리면 바로 앞에 {x}', s: '길 건너지 말고 {x}' };
+  const note = side && M(words[side], { x: spots[0].name }), Y0 = d.mapTop + (note ? 86 : 0), Y1 = H - 54, FAR = 230;
   const pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
   // 보이는 범위: 정류장과 목적지. 아주 넓은 곳(대학교 등)은 정류장에서 230m 까지만
   const lim = v => Math.max(-FAR, Math.min(FAR, v)), all = [[-25, -25], [25, 25], ...spots.flatMap(q => q.ring.map(p => p.map(lim)))];
@@ -546,6 +545,7 @@ function sceneSpot(ctx, d) {
   const ox = (X0 + X1) / 2 - k * (lo[0] + hi[0]) / 2, oy = (Y0 + Y1) / 2 + k * (lo[1] + hi[1]) / 2, at = ([x, y]) => [ox + x * k, oy - y * k];
   const stroke = (pts, w, c) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
   ctx.save();
+  if (note) { ctx.fillStyle = '#fff3c4'; ctx.fillRect(X0, d.mapTop, X1 - X0, 86); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#b3261e'; fitText(ctx, note, W / 2, d.mapTop + 45, X1 - X0 - 40, 62, '900'); }
   ctx.beginPath(); ctx.rect(X0, Y0, X1 - X0, Y1 - Y0); ctx.clip();
   ctx.fillStyle = '#e4ddcd'; ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
   if (d.place) { // 정류장 앞 찻길 (방향과 폭이 확인된 곳만, 정류장 둘레만)
@@ -555,7 +555,7 @@ function sceneSpot(ctx, d) {
   spots.filter(q => q.ring.length > 2).forEach(q => { poly(ctx, q.ring.map(at)); fillStroke(ctx, q.kind === 'h' ? '#ffdcd8' : '#d5e8c8', 6, q.kind === 'h' ? '#d9534f' : '#6f9a5e'); });
   const roads = b.map(a => pairs(a).map(at));
   roads.forEach(q => stroke(q, 20, '#cfc6b2')); roads.forEach(q => stroke(q, 14, '#ffffff'));
-  xing.forEach(a => {
+  xing.filter(a => !onPlatform(d.place, pairs(a))).forEach(a => {
     const p = pairs(a).map(at);
     for (let i = 0; i + 1 < p.length; i++) {
       const [m, q] = [p[i], p[i + 1]], len = Math.hypot(q[0] - m[0], q[1] - m[1]); if (len < 10) continue;
@@ -580,8 +580,8 @@ function sceneSpot(ctx, d) {
   circle(ctx, sx, sy, 17, d.line.color, 5, '#fff'); circle(ctx, sx, sy, 7, '#ffffff', 0);
   rr(ctx, bx - bw / 2, by - bh / 2, bw, bh, 12); fillStroke(ctx, d.line.color, 4);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = isLight(d.line.color) ? '#222' : '#fff';
-  fitText(ctx, M('버스 정류장'), bx, by - (d.ars ? 15 : 0), bw - 16, 34, '900');
-  if (d.ars) fitText(ctx, arsText(d.ars), bx, by + 22, bw - 16, 30, '900');
+  fitText(ctx, M('버스 정류장'), bx, by - 17, bw - 16, 34, '900');
+  fitText(ctx, M(d.board ? '타는 곳' : '내린 곳'), bx, by + 21, bw - 16, 32, '900');
   boxes.push([bx - bw / 2, by - bh / 2, bx + bw / 2, by + bh / 2], [sx - 20, sy - 20, sx + 20, sy + 20]);
   // 목적지 이름
   spots.forEach((q, i) => {
@@ -651,9 +651,7 @@ function sceneBus(ctx, d) {
     const sc = d.walkTo ? '#20262d' : line.color;
     rr(ctx, 790, 290, 370, 150, 14); fillStroke(ctx, sc, 4);
     ctx.fillStyle = isLight(sc) ? '#222' : '#fff';
-    const no = d.ars && !d.walkTo ? arsText(d.ars) : ''; // 배치 자료가 없는 곳도 정류장 번호는 적는다
-    if (d.noBus) { fitText(ctx, d.station, 975, no ? 345 : 367, 340, no ? 70 : 84, '900'); if (no) fitText(ctx, no, 975, 408, 340, 42, '900'); }
-    else if (no) { fitText(ctx, d.busNo || M('버스'), 975, 325, 340, 54, '900'); fitText(ctx, d.station, 975, 372, 340, 42, '900'); fitText(ctx, no, 975, 414, 340, 36, '900'); }
+    if (d.noBus) fitText(ctx, d.station, 975, 367, 340, 84, '900');
     else { fitText(ctx, d.busNo || M('버스'), 975, 338, 340, 70, '900'); fitText(ctx, d.station, 975, 405, 340, 48, '900'); }
   }
   drawAttendant(ctx, 760, 880, 0.82, 1);
@@ -664,6 +662,13 @@ function sceneBus(ctx, d) {
 // runs: [{t:'글자', c:'#색'}] 을 maxW 폭에 맞게 크기와 줄바꿈을 정한다.
 // 지하철 출구 → 버스 정류장 약도. 위가 북쪽. 자료: data/bus/exit-maps.json (정류장이 0,0인 m 단위)
 // 확인된 것만 그린다: 걷는 길·큰길 횡단보도·출구·정류장 번호. 출구를 나와 오른쪽/왼쪽은 알 수 없어 쓰지 않는다.
+// 자료에는 길 가운데 승강장도 횡단보도로 적힌 곳이 많다: 찻길과 나란하고 정류장 옆인 것은 줄무늬를 그리지 않는다
+function onPlatform(place, line) {
+  if (!place || !place.r) return false;
+  const a = line[0], b = line[line.length - 1], t = place.h * Math.PI / 180, x = b[0] - a[0], y = b[1] - a[1], n = Math.hypot(x, y) || 1;
+  const off = p => Math.abs(-p[0] * Math.cos(t) + p[1] * Math.sin(t)); // 찻길 방향 축에서 옆으로 떨어진 거리
+  return Math.abs((x * Math.sin(t) + y * Math.cos(t)) / n) > 0.85 && off(a) < 8 && off(b) < 8;
+}
 function sceneWalk(ctx, d) {
   const m = d.map, X0 = 22, X1 = W - 22, Y0 = d.mapTop, Y1 = H - 54;
   const pairs = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
@@ -695,6 +700,7 @@ function sceneWalk(ctx, d) {
   ways.forEach(w => w.cross.forEach(c => {
     const p = c.map(at);
     for (let i = 0; i + 1 < p.length; i++) {
+      if (onPlatform(d.place, [c[i], c[i + 1]])) continue;
       const [a, b] = [p[i], p[i + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]), id = [a, b].map(q => q.map(Math.round).join()).sort().join('|');
       if (len < 12 || done.has(id)) continue;
       done.add(id);
@@ -717,15 +723,7 @@ function sceneWalk(ctx, d) {
     poly(ctx, [[-20, -26], [24, 0], [-20, 26]]); fillStroke(ctx, '#e53935', 4, '#fff'); ctx.restore();
   });
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  // 같은 버스가 서는 다른 정류장
   const [sx, sy] = at([0, 0]);
-  const seen = m.others.map(o => [...at(o), o[2]]).filter(([x, y]) => x > X0 + 45 && x < X1 - 45 && y > Y0 + 35 && y < Y1 - 35 && Math.hypot(x - sx, y - sy) > 105
-    && ways.every(w => { const e = at(w.pts[0]); return Math.hypot(x - e[0], y - e[1]) > 80; }));
-  seen.forEach(([x, y, no]) => {
-    rr(ctx, x - 44, y - 36, 88, 72, 10); fillStroke(ctx, '#d5d8dc', 3); ctx.fillStyle = '#444';
-    fitText(ctx, arsText(no), x, y - 18, 78, 24, '900');
-    ctx.fillStyle = '#c0392b'; ctx.font = `900 40px ${FONT}`; ctx.fillText('✕', x, y + 14);
-  });
   // 출구, 타는 정류장
   ways.forEach(w => {
     const [x, y] = at(w.pts[0]);
@@ -734,20 +732,20 @@ function sceneWalk(ctx, d) {
     for (let i = 0; i < 3; i++) { ctx.fillStyle = i % 2 ? '#b9b4a7' : '#d6d0c2'; ctx.fillRect(x - 32, y + 6 + i * 9, 64, 9); }
     rr(ctx, x - 40, y - 62, 80, 62, 8); fillStroke(ctx, '#ffd400', 5); ctx.fillStyle = '#222'; fitText(ctx, w.no, x, y - 29, 70, 54, '900');
   });
-  // 정류장 표지는 걸어오는 쪽 반대편에 두어 길을 가리지 않게 한다
-  const back = ways.map(w => { const p = w.pts.map(at); let i = p.length - 2; while (i > 0 && Math.hypot(p[i][0] - sx, p[i][1] - sy) < 25) i--; const q = p[i], l = Math.hypot(sx - q[0], sy - q[1]) || 1; return [(sx - q[0]) / l, (sy - q[1]) / l]; });
-  let ux = back.reduce((a, q) => a + q[0], 0), uy = back.reduce((a, q) => a + q[1], 0);
-  const ul = Math.hypot(ux, uy); if (ul < 0.3) { ux = 0; uy = 1; } else { ux /= ul; uy /= ul; }
-  const bx = Math.max(X0 + 72, Math.min(X1 - 72, sx + ux * 68)), by = Math.max(Y0 + 46, Math.min(Y1 - 46, sy + uy * 44));
+  // 정류장 표지는 걷는 길·출구를 가장 적게 가리는 쪽에 둔다
+  const cover = ways.flatMap(w => { const p = w.pts.map(at), o = []; for (let i = 0; i + 1 < p.length; i++) { const n = Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 8) || 1; for (let j = 0; j <= n; j++) o.push([lerp(p[i][0], p[i + 1][0], j / n), lerp(p[i][1], p[i + 1][1], j / n)]); } return o; });
+  const [bx, by] = [[0, 58], [84, 0], [-84, 0], [0, -58], [84, 50], [-84, 50], [84, -50], [-84, -50]]
+    .map(([u, v]) => [Math.max(X0 + 72, Math.min(X1 - 72, sx + u)), Math.max(Y0 + 46, Math.min(Y1 - 46, sy + v))])
+    .map(q => [...q, cover.filter(p => Math.abs(p[0] - q[0]) < 74 && Math.abs(p[1] - q[1]) < 48).length])
+    .reduce((m, q) => (q[2] < m[2] ? q : m));
+  circle(ctx, sx, sy, 13, d.line.color, 4); circle(ctx, sx, sy, 5, '#ffffff', 0);
   rr(ctx, bx - 66, by - 40, 132, 80, 12); fillStroke(ctx, d.line.color, 4);
   ctx.fillStyle = isLight(d.line.color) ? '#222' : '#fff';
   fitText(ctx, d.busNo, bx, by - 14, 118, 40, '900');
-  if (d.ars) fitText(ctx, arsText(d.ars), bx, by + 21, 118, 28, '900');
+  fitText(ctx, M(m.back ? '내린 곳' : '타는 곳'), bx, by + 21, 118, 32, '900');
   ctx.restore();
   mapCredit(ctx);
 }
-// 서울 정류장 표지에는 22-016처럼 적혀 있다
-const arsText = a => (/^\d{5}$/.test(a) ? `${a.slice(0, 2)}-${a.slice(2)}` : String(a));
 
 function layoutRuns(ctx, runs, maxW, maxSize, minSize, maxLines, weight) {
   // 공백에서만 줄을 바꾼다. 색이 다른 조각이라도 공백 없이 붙어 있으면 한 단어로 본다.

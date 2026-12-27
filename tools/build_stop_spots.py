@@ -10,13 +10,17 @@ OSM 결과는 tools/fetch_stop_spots.js 를 브라우저에서 돌려 받는다 
 1. 정류장 이름에 든 말과 OSM 이름이 같을 때만 쓴다. 같은 이름이 120m 넘게 떨어져 둘 이상이면 뺀다 (fetch_stop_spots.js).
 2. 정류장에서 그 자리의 바깥선까지 300m, 점으로만 있으면 250m 안이어야 한다.
 3. 들어가는 문의 위치는 모르므로 걷는 길을 긋지 않는다. 바깥선·둘레 길·확인된 횡단보도만 그린다.
+4. 길 어느 쪽인지(r)는 정류장 배치(stop-places.json)로 찻길 방향과 폭이 확인된 곳만 적는다.
+   m = 길 가운데 정류장(횡단보도로만 나간다), a = 목적지가 온통 찻길 건너편, f = 온통 정류장 쪽이고 60m 안, s = 온통 정류장 쪽.
+   목적지가 정류장 앞뒤 80m 밖이거나(길이 굽을 수 있다) 찻길 양쪽에 걸치면 적지 않는다.
+   길 가운데 정류장은 배치가 없어도 승강장이 횡단보도로만 이어지면 m 이다.
 결과: spots = [[종류, 바깥선 [위도, 경도, …] (1e5 배)]…], stops["지역+index"] = {p: [[이름, spot 번호]…], b: 둘레 길, x: 횡단보도} (정류장 0,0, [동, 북] m)
 """
 import json, math, os, sys
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_exit_maps import Net, flat, line_near, seg_near, simplify, xy
+from build_exit_maps import Net, flat, line_near, median_no, seg_near, simplify, xy
 from build_stop_exits import ROOT, load
 
 AREA_M, POINT_M, ROAD_M, ROADS = 300, 250, 110, 12
@@ -30,8 +34,29 @@ def inside(p, ring):
     return hit
 
 
+def side_of(place, by_no, o, d, q, ring, net, deck):
+    if place and 'r' in place or by_no and any(n[1] in deck for n in net.snaps(o, 15, True)):
+        # 목적지가 승강장과 같은 자리(광장 등)이면 말하지 않는다
+        return 'm' if d > 5 else None
+    if not place or by_no:
+        return None
+    t = math.radians(place['h'])
+    loc = lambda p: ((p[0] - o[0]) * math.sin(t) + (p[1] - o[1]) * math.cos(t), -(p[0] - o[0]) * math.cos(t) + (p[1] - o[1]) * math.sin(t))
+    if abs(loc(q)[0]) > 80:
+        return None
+    # 바깥선 가운데 정류장 앞뒤 80m 안에 드는 부분만 본다 (멀리는 길이 굽을 수 있다)
+    pts = [loc((a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20)) for a, b in zip(ring, ring[1:] + ring[:1]) for k in range(20)]
+    lat = [p[1] for p in pts if abs(p[0]) <= 80]
+    if min(lat) > place['l'] - 4:
+        return 'a'
+    if max(lat) < 4:
+        return 'f' if d <= 60 else 's'
+    return None
+
+
 def main():
     net = Net(sys.argv[1])
+    places = load('data/bus/stop-places.json')['stops']
     osm = json.load(open(sys.argv[2], encoding='utf-8'))
     stops = {r: load(f'data/bus/{f}.json')['stops'] for r, f in (('s', 'seoul'), ('i', 'incheon'), ('g', 'gyeonggi'))}
     shape = {}
@@ -43,15 +68,21 @@ def main():
             half = max(range(len(ring)), key=lambda i: math.dist(ring[0], ring[i]))
             for tol in (3, 6, 10, 16):
                 small = simplify(ring[:half + 1], tol)[:-1] + simplify(ring[half:] + ring[:1], tol)[:-1]
-                if len(small) <= 14:
+                if len(small) <= 24:
                     break
             ring = small if len(small) > 2 else ring
         shape[k] = kind, ring
+    # 길 가운데 승강장도 횡단보도로 적힌 곳이 많다: 정류장이 바로 위에 있는 것은 횡단보도로 그리지 않는다
+    deck = set()
+    for s in stops['s']:
+        p = xy(s[2] / 1e5, s[1] / 1e5)
+        if median_no(s[3]):
+            deck |= set([n[1] for n in net.snaps(p, 15, True) if net.island(n[1])][:1])
     spots, no, out, why = [], {}, {}, Counter()
     for sid, got in osm['match'].items():
         s = stops[sid[0]][int(sid[1:])]
         o = xy(s[2] / 1e5, s[1] / 1e5)
-        keep, ends = [], []
+        keep, ends, rings = [], [], []
         for name, k in got:
             if k not in shape:
                 why['바깥선 없음'] += 1; continue
@@ -67,16 +98,20 @@ def main():
             if k not in no:
                 no[k] = len(spots)
                 spots.append([shape[k][0], [v for p in ring for v in (round((p[1] / 111000 + 37.5) * 1e5), round((p[0] / 88200 + 127) * 1e5))]])
-            keep.append([name, no[k]]); ends.append(q)
+            keep.append([name, no[k]]); ends.append(q); rings.append((d, q, ring))
         if not keep:
             continue
         rec = {'p': keep}
+        side = side_of(places.get(sid), sid[0] == 's' and median_no(s[3]), o, *rings[0], net if sid[0] == 's' else None, deck)
+        if side:
+            rec['r'] = side
+        why['위치 관계 ' + (side or '모름')] += 1
         roads, xing = [], []
         for i in net.grid.near(o, 4) | {i for q in ends for i in net.grid.near(q, 2)}:
             ln = net.line[i]
             d = min(min(seg_near(p, o, q)[0] for p in (ln[0], ln[-1], ln[len(ln) // 2])) for q in ends)
             if i in net.cross:
-                if d < 70 and net.len[i] > 6 and net.verified(ln):
+                if i not in deck and d < 70 and net.len[i] > 6 and net.verified(ln):
                     xing.append((d, i))
             elif d < ROAD_M and net.len[i] > 25:
                 roads.append((net.len[i], i))

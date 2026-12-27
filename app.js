@@ -245,8 +245,8 @@ function legSteps(way, legs, i) {
     if (exit) {
       add(exitText(exit[1], prevL, exit[2]), { scene: 'exit', c: RED, exitLabel: M('{n}번 출구', { n: exit[2] }) });
     } else if (leave) add(ko ? `${leave[1]} 밖으로 나가요` : M('{x}에서 나가요', { x: leave[1] }), { scene: 'exit' });
-    if (!i || board !== prevOff) add(walkStopText(at), leg.map ? { scene: 'walk', map: leg.map, ars: leg.ars, place: leg.place } : { scene: 'bus', station: at, noBus: true, ars: leg.ars, place: leg.place, others: true });
-    add(rideText, { scene: 'bus', station: at, onBus: sign, ars: leg.ars, place: leg.place, others: true, c: L.text });
+    if (!i || board !== prevOff) add(walkStopText(at), leg.map ? { scene: 'walk', map: leg.map, place: leg.place } : !i && leg.spot ? { scene: 'spot', board: true, spot: leg.spot, place: leg.place } : { scene: 'bus', station: at, noBus: true, place: leg.place });
+    add(rideText, { scene: 'bus', station: at, onBus: sign, place: leg.place, c: L.text });
   } else {
     if (/^내려서 /.test(leg.walkIn || '')) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true, ...walkScene(leg.walkMap) });
     else if (!i && way.walkStartM) add(walkText(place(board)), { scene: 'bus', noBus: true, station: at, walkTo: true });
@@ -258,14 +258,14 @@ function legSteps(way, legs, i) {
     }
     add(rideText, { scene: i && !change ? 'transfer' : 'platform', station: at, toward: sign, c: L.text });
   }
-  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, ars: leg.ars, place: leg.place };
+  const dirScene = { scene: L.bus ? 'bus' : 'platform', station: at, toward: sign, place: leg.place };
   for (const w of (leg.warn || '').split(' · ').filter(Boolean)) {
     const not = /^(.+)행은 타지 마세요$/.exec(w), warn = { ...dirScene, c: RED };
     if (not) add(sentence(w, leg.line), { ...warn, toward: not[1], bound: true, stop: true });
     else if (/^일반열차만 타세요/.test(w)) add(M('일반열차만 타세요'), warn);
     else add(sentence(w, leg.line), warn);
   }
-  if (!offNamedNext(way, legs, i)) add(M('{x} 내려요', { x: place(leg.off) }), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), ars: leg.offArs, place: leg.offPlace, ...offScene(way, legs, i), c: RED });
+  if (!offNamedNext(way, legs, i)) add(M('{x} 내려요', { x: place(leg.off) }), { scene: L.bus ? 'bus' : 'platform', station: L.bus ? shortStopOf(leg.off) : bare(leg.off), place: leg.offPlace, ...offScene(way, legs, i), c: RED });
   return out;
 }
 // 한 방향(갈 때 또는 올 때)의 안내를 구간별로 묶어 돌려준다.

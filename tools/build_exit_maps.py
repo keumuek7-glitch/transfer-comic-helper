@@ -89,6 +89,12 @@ class Grid:
         return {v for i in range(-r, r + 1) for j in range(-r, r + 1) for v in self.g.get((cx + i, cy + j), ())}
 
 
+def median_no(ars):
+    """서울 정류장 번호 뒤 세 자리가 100보다 작으면 길 가운데 정류장이다. 걷는 길 자료로 따로 가린 것과 90% 넘게 맞는다.
+    둘이 어긋나는 곳은 쓰지 않는다. 서울 번호가 아니면 None"""
+    return int(ars[2:]) < 100 if re.fullmatch(r'(0[1-9]|1\d|2[0-5])\d{3}', ars or '') else None
+
+
 class Net:
     def __init__(self, src):
         find = lambda k: next(f for f in glob.glob(os.path.join(src, '*')) if k in os.path.basename(f))
@@ -306,7 +312,10 @@ def main():
             rec = {'m': round(m / 10) * 10, 'e': []}
             for n, (a, r, _) in zip(nos, got):
                 rec['e'].append([n, flat([a, *r[1]], o), [flat(x, o) for x in r[2]]])
-            if net.island(got[0][2]) and all(g[1][2] for g in got):
+            mid, by_no = net.island(got[0][2]) and all(g[1][2] for g in got), median_no(s[3])
+            if by_no and not all(g[1][2] for g in got):
+                why['번호는 길 가운데인데 건너지 않음'] += 1; continue
+            if mid and by_no is not False:
                 rec['i'] = 1
             ways = {toward(norm(key), g[0], o, g[1][1], centers) for g in got}
             if len(ways) == 1 and None not in ways:

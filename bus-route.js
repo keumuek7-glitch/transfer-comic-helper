@@ -61,7 +61,7 @@
     for (const [k, v] of Object.entries(sd ? sd.stops : {})) {
       const s = stops[gidOf[k[0]][+k.slice(1)]];
       if (s.spot) continue;
-      s.spot = { b: v.b || [], x: v.x || [], p: v.p.map(([name, i]) => ({ name, kind: sd.spots[i][0], ring: sd.spots[i][1].reduce((a, c, j, q) => (j % 2 ? a : [...a, [(q[j + 1] - s.lon) * 0.882, (c - s.lat) * 1.11]]), []) })) };
+      s.spot = { r: v.r, b: v.b || [], x: v.x || [], p: v.p.map(([name, i]) => ({ name, kind: sd.spots[i][0], ring: sd.spots[i][1].reduce((a, c, j, q) => (j % 2 ? a : [...a, [(q[j + 1] - s.lon) * 0.882, (c - s.lat) * 1.11]]), []) })) };
     }
     const routes = [];  // { reg, name, seq:[gid], turn, type }
     for (const [reg, d] of Object.entries(regs))
@@ -348,7 +348,7 @@
         out.push({
           ...busDest(r, l.from, l.to, nx),
           mode: 'bus', region: REGION[r.reg], reg: r.reg, type: r.type, busNo: r.name,
-          board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, place: D.stops[r.seq[l.from]].place, offPlace: D.stops[r.seq[l.to]].place, offArs: D.stops[r.seq[l.to]].ars, offSpot: D.stops[r.seq[l.to]].spot, others: otherStops(r, l.from),
+          board: name(l.from), boardArs: D.stops[r.seq[l.from]].ars, place: D.stops[r.seq[l.from]].place, offPlace: D.stops[r.seq[l.to]].place, offArs: D.stops[r.seq[l.to]].ars, offSpot: D.stops[r.seq[l.to]].spot, spot: D.stops[r.seq[l.from]].spot, others: otherStops(r, l.from),
           next: name(nx), prev: pv > l.from ? name(pv) : '', off: name(l.to), count: n, mins: Math.round(mins),
           dir: turnName && turnName !== name(nx) ? `${name(nx)}·${turnName}` : name(nx),
           hint: '',
@@ -443,6 +443,7 @@
     let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0, walkEndMap = null;
     for (let i = 0; i < L.length; i++) {
       const l = L[i];
+      if (l.mode === 'walk' && !l.toBus && l.map) l.meters = l.map.m; // 약도가 있으면 걷는 길로 잰 거리
       if (l.mode === 'walk' && !l.station) {
         if (l.toBus) walkBefore = l; else { walkEndM = l.meters; if (l.meters >= 30) walkEnd = `${l.toName} 정류장까지 약 ${l.meters}m 걸어요`; }
         continue;
@@ -466,7 +467,7 @@
       const leg = {
         line: busType(l.reg, l.busNo, l.type), busNo: l.busNo, dir: shortStop(l.dir.split('·').pop()), dest: l.dest, near: l.near, next: l.next, prev: l.prev,
         off: l.off, board: l.board, count: l.count, mins: l.mins, auto: true, bus: true, region: l.region, ars: l.boardArs || '',
-        place: l.place, offPlace: l.offPlace, offArs: l.offArs || '', offSpot: l.offSpot,
+        place: l.place, offPlace: l.offPlace, offArs: l.offArs || '', offSpot: l.offSpot, spot: l.spot,
         hint: l.hint, warn: '',
       };
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
