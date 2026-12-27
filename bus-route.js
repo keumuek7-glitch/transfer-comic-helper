@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261207f';
+  const DATA_V = '20261227a';
   let D = null;
   let loading = null;
 
@@ -23,8 +23,9 @@
     if (D) return Promise.resolve(D);
     if (loading) return loading;
     const get = f => fetch(base + f + '?v=' + DATA_V).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
-    loading = Promise.all([get('seoul.json'), get('incheon.json'), get('gyeonggi.json'), get('station-stops.json')])
-      .then(([seoul, incheon, gyeonggi, ss]) => (D = build({ s: seoul, i: incheon, g: gyeonggi }, ss)));
+    loading = Promise.all([get('seoul.json'), get('incheon.json'), get('gyeonggi.json'), get('station-stops.json'),
+      get('stop-exits.json').catch(() => null)]) // 출구 번호가 없어도 길 찾기는 된다
+      .then(([seoul, incheon, gyeonggi, ss, se]) => (D = build({ s: seoul, i: incheon, g: gyeonggi }, ss, se)));
     return loading;
   }
 
@@ -39,7 +40,7 @@
     return m;
   }
 
-  function build(regs, ss) {
+  function build(regs, ss, se) {
     const stops = [];   // gid -> { reg, name, lat, lon, ars, noStop }
     // 서울·인천·경기 자료는 정류소 id 체계가 같다(경계 정류장은 여러 지역 자료에 함께 나옴).
     // 같은 id는 한 정류장(gid)으로 합쳐서, 지역이 다른 버스끼리도 같은 정류장에서 갈아탈 수 있게 한다.
@@ -77,6 +78,7 @@
     const k2id = stationKeyToId();
     const centers = []; // [역 표시이름, lat, lon]
     const stationStops = new Map(); // 역 id -> [[gid, m]]
+    const stopExit = new Map(); // '역 id|gid' -> [출구 번호, 출구에서 m 또는 null] (자료가 확실한 곳만, tools/build_stop_exits.py)
     const stopStations = new Map(); // gid -> [[역 id, m]]
     for (const [k, v] of Object.entries(ss.stations)) {
       const id = k2id[k];
@@ -84,6 +86,8 @@
       centers.push([R.ST[id].name, v[0], v[1]]);
       const list = v[2].filter(([reg]) => gidOf[reg]).map(([reg, i, m]) => [gidOf[reg][i], m]).filter(([g]) => !stops[g].noStop);
       stationStops.set(id, list);
+      const exitOf = se && se.stations[k] || {};
+      for (const [reg, i] of v[2]) { const e = exitOf[reg + i]; if (e && gidOf[reg]) stopExit.set(`${id}|${gidOf[reg][i]}`, e); }
       list.forEach(([g, m]) => {
         if (!stopStations.has(g)) stopStations.set(g, []);
         stopStations.get(g).push([id, m]);
@@ -91,7 +95,7 @@
     }
     const byName = new Map(); // 정류장 이름 -> [gid]
     stops.forEach((s, g) => { if (s.noStop) return; if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(g); });
-    const out = { stops, routes, stopRoutes, stationStops, stopStations, byName, centers };
+    const out = { stops, routes, stopRoutes, stationStops, stopExit, stopStations, byName, centers };
     out.labels = makeStopLabels(out);
     return out;
   }
@@ -282,7 +286,8 @@
         // 걷기 표시: 역 ↔ 정류장
         close();
         const g = how.fromStop != null ? how.fromStop : p[0] === 'W' ? +p[1] : (path[i - 1] && path[i - 1].s.startsWith('B|') ? D.routes[+path[i - 1].s.split('|')[1]].seq[+path[i - 1].s.split('|')[2]] : null);
-        legs.push({ mode: 'walk', station: R.name(how.station), stop: g != null ? D.stops[g].name : '', meters: Math.round(how.walk), toBus: p[0] === 'W' });
+        legs.push({ mode: 'walk', station: R.name(how.station), stop: g != null ? D.stops[g].name : '', meters: Math.round(how.walk), toBus: p[0] === 'W',
+          exit: (p[0] === 'W' && D.stopExit.get(`${how.station}|${g}`)) || null });
       }
       if (p[0] === 'T') {
         const [, id, line, fromId] = p;
@@ -401,7 +406,11 @@
         hint: l.hint, warn: '',
       };
       if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
-      if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
+      if (walkBefore && walkBefore.exit) {
+        // 몇 번 출구로 나갈지 아는 곳: 거리는 출구에서 정류장까지. 모르거나 바로 앞(20m 안)이면 거리를 말하지 않는다
+        const [no, m] = walkBefore.exit;
+        leg.walkIn = `${stName(walkBefore.station)} ${no}번 출구로 나가 ${l.board} 정류장${m >= 20 ? `까지 약 ${m}m 걸어요` : '으로 가요'}`;
+      } else if (walkBefore && walkBefore.meters >= 30) leg.walkIn = walkBefore.station
         ? `${stName(walkBefore.station)}에서 나와 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
       legs.push(leg); walkBefore = null;

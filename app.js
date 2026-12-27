@@ -294,13 +294,16 @@ function buildPanels(way, key) {
       const busName = lineWithColor(L, I18N.msg, M('{n}번 버스', { n: leg.busNo }));
       const nextL = legs[i + 1] ? LINE_BY_ID[legs[i + 1].line] : null;
       const walk = !leg.walkIn ? '' : !ko ? sentence(leg.walkIn, leg.line) : leg.walkIn.replace(/ 정류장까지 약 (\d+)m 걸어요$/, ' 정류장까지 $1m').replace(/^(.+?)에서 나와 .+ 정류장까지 (\d+m)$/, '$1에서 나와 $2 걸어요');
+      // 출구 번호를 아는 곳은 번호를 빨갛게 (정류장 이름은 바로 위 '타는 정류장'에 있어 뺀다)
+      const ex = ko && /^(.+? [\d-]+번 출구)로 나가 .+ 정류장(?:까지 약 (\d+)m 걸어요|으로 가요)$/.exec(leg.walkIn || '');
+      const walkRuns = ex ? [{ t: ex[1], c: '#c0392b' }, { t: ex[2] ? `로 나가 ${ex[2]}m 걸어요` : '로 나가요', c: '#333' }] : walk ? [{ t: walk, c: '#333' }] : [];
       const s1 = [{ k: M('타는 정류장'), v: sh(leg.board || board) }];
       if (leg.next && leg.next !== leg.off) s1.push({ k: M('탄 다음 정류장'), v: sh(leg.next) });
       out.push({
         scene: 'bus', line: L, station: sh(leg.board || board), busNo: leg.busNo, strip: s1,
         head: runsT('{x} 타는 곳', { t: busName, c: L.text }),
         sub: [...(leg.dir ? [{ t: dirLabel(sh(leg.dir), true) }] : []), ...(min ? [{ t: `${leg.dir ? ' · ' : ''}${M('약 {n}분', { n: min })}`, c: '#1a5fb4' }] : [])],
-        hint: walk ? [{ t: walk, c: '#333' }] : [],
+        hint: walkRuns,
       });
       const s2 = [];
       if (leg.next === leg.off) s2.push({ k: M('바로 다음 정류장'), v: sh(leg.off), off: true });
