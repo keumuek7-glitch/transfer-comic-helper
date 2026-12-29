@@ -54,7 +54,7 @@ const MESSAGES = {
   '{x}에서 나가요': ['{x}を出ます', 'Leave {x}', '出{x}'], '{x}로 걸어요': ['{x}まで歩きます', 'Walk to {x}', '步行到{x}'],
   '대강 그린 그림 · 서울시, © OpenStreetMap contributors': ['略図 · ソウル市, © OpenStreetMap contributors', 'Rough map · Seoul City, © OpenStreetMap contributors', '示意图 · 首尔市, © OpenStreetMap contributors'],
   // 약도: 정류장과 목적지의 위치 관계
-  '타는 곳': ['乗る場所', 'Board here', '上车处'], '내린 곳': ['降りた場所', 'You got off here', '下车处'],
+  '정류장': ['バス停', 'Bus stop', '公交车站'], '타는 곳': ['乗る場所', 'Board here', '上车处'], '내린 곳': ['降りた場所', 'You got off here', '下车处'],
   '횡단보도 건너 정류장이에요': ['横断歩道を渡った先のバス停です', 'The stop is across the crosswalk', '车站在人行横道对面'],
   '횡단보도 건너면 {x}': ['横断歩道を渡ると{x}', 'Use the crosswalk to reach {x}', '过人行横道就是{x}'], '길 건너편에 {x}': ['道の向かい側に{x}', '{x} is across the road', '{x}在马路对面'],
   '내리면 바로 앞에 {x}': ['降りたらすぐ前に{x}', '{x} is right in front', '下车后前面就是{x}'], '내린 쪽에 {x}': ['降りた側に{x}', '{x} is on this side of the road', '{x}在下车的这一侧'],

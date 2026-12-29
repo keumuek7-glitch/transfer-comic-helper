@@ -196,7 +196,7 @@ const RED = '#c0392b';
 function offNamedNext(way, legs, i) {
   const L = LINE_BY_ID[legs[i].line], next = legs[i + 1];
   if (L.bus) return false;
-  if (!next) return !!way.exit;
+  if (!next) return !!(way.exit || way.walkOut && way.walkOut.no);
   if (!LINE_BY_ID[next.line].bus) return !/^내려서 /.test(next.walkIn || '');
   const m = /^(.+?)(?: [\d-]+번 출구로 나가 |에서 나와 )/.exec(next.walkIn || '');
   return !!m && bare(m[1]) === bare(legs[i].off);
@@ -316,6 +316,13 @@ function buildSteps(way, key) {
   if (way.exit && !L.bus) { // 보내는 사람이 출구 목록에서 고른 번호 하나. 주변 시설 이름은 보내지 않는다
     const no = way.exit.replace(/번\s*출구$|번$/, '');
     end.push({ text: exitText(withYeok(last.off, L), L, no), scene: 'exit', line: L, exitLabel: M('{n}번 출구', { n: no }), c: RED, home: key === 'back' });
+  }
+  // 지하철에서 내려 목적지 정류장까지 걸어가는 길: 나갈 출구 → 정류장(약도). 보내는 사람이 고른 출구가 있으면 그것을 따른다
+  const out = !L.bus && way.walkOut;
+  if (out) {
+    const picked = way.exit && way.exit.replace(/번\s*출구$|번$/, ''), map = !picked || picked === out.no ? out.map : null, at = shortStopOf(out.stop);
+    if (!picked && out.no) end.push({ text: exitText(withYeok(last.off, L), L, out.no), scene: 'exit', line: L, exitLabel: M('{n}번 출구', { n: out.no }), c: RED });
+    end.push({ text: walkStopText(at, map, out.place, out.station), line: L, ...(map ? { scene: 'walk', map, place: out.place, word: M('정류장') } : { scene: 'bus', station: at, noBus: true, place: out.place }) });
   }
   const st = endStation(way);
   if (st && !walkAfter(way, legs, legs.length - 1)) {
@@ -688,13 +695,12 @@ function findRouteBus() {
   const a = pickStation('#f-from', '출발'); if (!a) return;
   const b = pickStation('#f-to', '도착'); if (!b) return;
   if ((a.id && a.id === b.id) || (a.label === b.label)) { toast(T('출발과 도착이 같아요.')); return; }
-  const go = BUS.find(a, b), back = BUS.find(b, a);
-  if (!go || !back) { toast(T('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.')); return; }
+  const way = BUS.trip(a, b);
+  if (!way) { toast(T('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.')); return; }
   dropOldExits();
-  BUS.sameExit(go, back);
-  const G = BUS.toApp(go, a.label), K = BUS.toApp(back, b.label);
-  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkStartM: G.walkStartM, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
-  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkStartM: K.walkStartM, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
+  const G = BUS.toApp(way.go, a.label), K = BUS.toApp(way.back, b.label);
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkStartM: G.walkStartM, walkOut: G.walkOut, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkStartM: K.walkStartM, walkOut: K.walkOut, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary();

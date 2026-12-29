@@ -665,7 +665,7 @@ function sceneRoute(ctx, d, { ways, xing = [], goal, mid, away, note }) {
   let k = Math.min(wide ? 14 : 20, (X1 - X0 - px * 2) / (hi[0] - lo[0]), wide ? 14 : (Y1 - Y0 - pt - pb) / (hi[1] - lo[1]));
   const ky = wide ? 1 : Math.min(Math.max(k, 12), 2.4 * k, (Y1 - Y0 - pt - pb) / (hi[1] - lo[1])); // 옆으로 긴 길은 위아래를 늘려 찻길과 횡단보도가 크게 보이게
   // 길 가운데 정류장: 글자는 승강장 위, 정류장 점에서 걷는 길 반대쪽에 (사용자 요청 12-27 "글자가 정류장에 있도록")
-  const word = M(away ? '내린 곳' : '타는 곳');
+  const word = d.word || M(away ? '내린 곳' : '타는 곳');
   ctx.font = `900 66px ${FONT}`;
   const wordW = Math.min(420, textW(ctx, word) + 40), walkTo = wide ? (lines.length ? lines[0].p[1][0] : bars.reduce((a, b) => (a === null || Math.abs(b) < Math.abs(a) ? b : a), null)) : 0;
   const wordSide = walkTo > 0 ? -1 : 1;

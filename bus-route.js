@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261229a';
+  const DATA_V = '20261229b';
   let D = null;
   let loading = null;
 
@@ -89,6 +89,8 @@
     const stopExit = new Map(); // '역 id|gid' -> [출구 번호, 출구에서 m 또는 null, 비슷하게 가까운 둘째 출구] (자료가 확실한 곳만, tools/build_stop_exits.py)
     const stopMap = new Map(); // '역 id|gid' -> 출구에서 정류장까지 약도 (tools/build_exit_maps.py)
     const stopStations = new Map(); // gid -> [[역 id, m]]
+    // 견주어 볼 때만 쓰는 정류장까지 넣은 것 (station-stops.json의 more, trip에서만)
+    const wideStops = new Map(), wideStations = new Map(), moreCross = new Map(); // moreCross: '역 id|gid' -> 횡단보도 수
     for (const [k, v] of Object.entries(ss.stations)) {
       const id = k2id[k];
       if (!id || !R.ST[id]) continue;
@@ -96,16 +98,18 @@
       const list = v[2].filter(([reg]) => gidOf[reg]).map(([reg, i, m]) => [gidOf[reg][i], m]).filter(([g]) => !stops[g].noStop);
       stationStops.set(id, list);
       const exitOf = se && se.stations[k] || {};
-      for (const [reg, i] of v[2]) { const e = exitOf[reg + i]; if (e && gidOf[reg]) stopExit.set(`${id}|${gidOf[reg][i]}`, e);
+      const more = (ss.more && ss.more[k] || []).filter(([reg]) => gidOf[reg]);
+      for (const [reg, i] of [...v[2], ...more]) { const e = exitOf[reg + i]; if (e && gidOf[reg]) stopExit.set(`${id}|${gidOf[reg][i]}`, e);
         const m = em && em.maps[`${k}|${reg}${i}`]; if (m && gidOf[reg]) stopMap.set(`${id}|${gidOf[reg][i]}`, m); }
-      list.forEach(([g, m]) => {
-        if (!stopStations.has(g)) stopStations.set(g, []);
-        stopStations.get(g).push([id, m]);
-      });
+      const extra = more.map(([reg, i, m, x]) => { moreCross.set(`${id}|${gidOf[reg][i]}`, x); return [gidOf[reg][i], m]; });
+      wideStops.set(id, [...list, ...extra]);
+      const tie = (map, [g, m]) => { if (!map.has(g)) map.set(g, []); map.get(g).push([id, m]); };
+      list.forEach(x => { tie(stopStations, x); tie(wideStations, x); });
+      extra.forEach(x => tie(wideStations, x));
     }
     const byName = new Map(); // 정류장 이름 -> [gid]
     stops.forEach((s, g) => { if (s.noStop) return; if (!byName.has(s.name)) byName.set(s.name, []); byName.get(s.name).push(g); });
-    const out = { stops, routes, stopRoutes, stationStops, stopExit, stopMap, stopStations, byName, centers };
+    const out = { stops, routes, stopRoutes, stationStops, stopExit, stopMap, stopStations, wideStops, wideStations, moreCross, byName, centers };
     out.labels = makeStopLabels(out);
     return out;
   }
@@ -205,9 +209,10 @@
   //  P|gid              버스에서 내려 정류장에 서 있음(다시 타면 갈아타기 값)
   //  B|노선번호|위치       버스 타고 있음
   //  END
-  function find(from, to) {
+  function find(from, to, wide) {
     if (!D) throw new Error('BUS.load() 먼저');
     if (!from || !to) return null;
+    const stationStops = wide ? D.wideStops : D.stationStops, stopStations = wide ? D.wideStations : D.stopStations;
     const dist = new Map(), prev = new Map(), how = new Map();
     const pq = new Heap();
     const relax = (d, s, p, h) => {
@@ -216,12 +221,12 @@
     // 출발
     if (from.type === 'station') {
       for (const line of R.ST[from.id].lines) relax(0, `T|${from.id}|${line}|`, null);
-      for (const [g, m] of D.stationStops.get(from.id) || []) relax(walkCost(m), `W|${g}`, null, { walk: m, station: from.id });
+      for (const [g, m] of stationStops.get(from.id) || []) relax(walkCost(m), `W|${g}`, null, { walk: m, station: from.id });
     } else {
       for (const g of from.gids) {
         relax(0, `W|${g}`, null);
         // 출발 정류장 바로 옆 역이면 걸어가서 지하철을 타도 된다(갈아타기 아님)
-        for (const [id, m] of D.stopStations.get(g) || [])
+        for (const [id, m] of stopStations.get(g) || [])
           for (const line of R.ST[id].lines) relax(walkCost(m), `T|${id}|${line}|`, `W|${g}`, { walk: m, station: id, fromStop: g });
       }
       for (const [g, m] of nearStops(from.gids)) relax(walkCost(m), `W|${g}`, null, { walkStop: m, fromName: plain(from.label) });
@@ -249,7 +254,7 @@
         }
         for (const l2 of R.ST[id].lines) if (l2 !== line) relax(d + XFER, `T|${id}|${l2}|`, s);
         if (id !== fromStation || fromId) // 출발역에서 바로 걸어가는 건 위에서 넣었다
-          for (const [g, m] of D.stationStops.get(id) || []) relax(d + XFER + walkCost(m), `W|${g}`, s, { walk: m, station: id });
+          for (const [g, m] of stationStops.get(id) || []) relax(d + XFER + walkCost(m), `W|${g}`, s, { walk: m, station: id });
       } else if (p[0] === 'W' || p[0] === 'P') {
         const g = +p[1];
         if (toStops && toStops.has(g)) relax(d, 'END', s);
@@ -263,7 +268,7 @@
           if (toStops && toStops.has(g)) relax(d, 'END', s);
           endNear(d, g, s);
           relax(d, `P|${g}`, s);
-          for (const [id, m] of D.stopStations.get(g) || []) {
+          for (const [id, m] of stopStations.get(g) || []) {
             if (id === toStation) relax(d + walkCost(m), 'END', s, { walk: m, station: id });
             for (const line of R.ST[id].lines) relax(d + XFER + walkCost(m), `T|${id}|${line}|`, s, { walk: m, station: id });
           }
@@ -296,7 +301,7 @@
         // 걷기 표시: 역 ↔ 정류장
         close();
         const g = how.fromStop != null ? how.fromStop : p[0] === 'W' ? +p[1] : (path[i - 1] && path[i - 1].s.startsWith('B|') ? D.routes[+path[i - 1].s.split('|')[1]].seq[+path[i - 1].s.split('|')[2]] : null);
-        legs.push({ mode: 'walk', station: R.name(how.station), stop: g != null ? D.stops[g].name : '', meters: Math.round(how.walk), toBus: p[0] === 'W',
+        legs.push({ mode: 'walk', station: R.name(how.station), stop: g != null ? D.stops[g].name : '', meters: Math.round(how.walk), toBus: p[0] === 'W', at: g, cross: D.moreCross.get(`${how.station}|${g}`),
           exit: (p[0] === 'W' && D.stopExit.get(`${how.station}|${g}`)) || null, map: D.stopMap.get(`${how.station}|${g}`) || null });
       }
       if (p[0] === 'T') {
@@ -426,6 +431,52 @@
       if (both) { use(a, both.p); use(b, both.q); }
     }
   }
+  // 왕복 길 찾기: 늘 쓰는 길을 먼저 찾고, 가까운 정류장을 더 넣은(more) 길은 아래 네 가지 가운데
+  // 하나도 나빠지지 않고 하나 이상 확실히 나을 때만 쓴다 (사용자 승인 12-29). 갈 때·올 때를 따로 견준다.
+  // [환승 수, 어림 시간(분), 걷는 거리(m), 횡단보도 수]와 '확실히 낫다'고 보는 차이
+  const CLEAR = [1, 5, 100, 1];
+  const MIN_PER = { AR: 4, GC: 3, GA: 6 }; // app.js의 MIN_PER와 같다 (그 밖의 지하철 2분, 갈아타기 5분, 걷기 50m에 1분)
+  function measure(r) {
+    const L = r.legs, walks = L.filter(l => l.mode === 'walk'), rides = L.length - walks.length;
+    const best = l => (l.map ? bestExit(l.map) : null);
+    const m = walks.reduce((a, l) => a + (l.map ? pathLen(best(l)[1]) : l.meters), 0);
+    let t = m / 50;
+    L.forEach((l, i) => {
+      if (l.mode === 'bus') t += l.mins || l.count * 2;
+      if (l.mode === 'subway') t += l.count * (MIN_PER[l.line] || 2) + (i && L[i - 1].mode === 'subway' ? 5 : 0);
+    });
+    const cross = new Map(); // 걷는 곳 -> 횡단보도 수(모르면 null)
+    walks.forEach(l => cross.set(`${l.station || ''}|${l.station ? l.at : [l.stop, l.fromName, l.toName]}`, l.map ? best(l)[2].length : l.cross != null ? l.cross : null));
+    return { v: [Math.max(0, rides - 1), t, m], cross };
+  }
+  // 1 확실히 낫다, 0 나쁘지 않다, -1 나빠지거나 알 수 없다
+  function compare(a, b) {
+    const p = measure(a), q = measure(b), d = q.v.map((x, i) => x - p.v[i]);
+    let x = 0, sure = true;
+    for (const [k, n] of q.cross) if (!p.cross.has(k)) { if (n == null) return -1; x += n; }
+    for (const [k, n] of p.cross) if (!q.cross.has(k)) { if (n == null) sure = false; else x -= n; }
+    d.push(x);
+    if (d.some(n => n > 0.01)) return -1;
+    return d.some((n, i) => n <= -CLEAR[i] && (i < 3 || sure)) ? 1 : 0;
+  }
+  const walkAt = r => r.legs.filter(l => l.mode === 'walk' && l.station).map(l => l.station).sort().join();
+  function trip(from, to) {
+    const go = find(from, to), back = find(to, from);
+    if (!go || !back) return null;
+    const copy = r => ({ ...r, legs: r.legs.map(l => ({ ...l })) });
+    const pair = (g, b) => { const p = [copy(g), copy(b)]; sameExit(...p); return p; };
+    const now = pair(go, back), go2 = find(from, to, true), back2 = find(to, from, true);
+    const twoWay = walkAt(go) === walkAt(back); // 지금 왕복이 같은 역을 쓰면 새 길도 그래야 한다
+    let best = now, top = 0;
+    for (const [g, b] of [[go2, back2], [go2, back], [go, back2]]) {
+      if (!g || !b || ![g, b].every(r => r.legs.some(l => l.mode !== 'walk')) || (twoWay && walkAt(g) !== walkAt(b))) continue;
+      const p = pair(g, b), c = p.map((r, i) => compare(now[i], r));
+      if (c.includes(-1)) continue;
+      const n = c[0] + c[1];
+      if (n > top) { top = n; best = p; }
+    }
+    return { go: best[0], back: best[1] };
+  }
   // 배치 자료의 방향과 이 노선의 앞뒤 정류장이 어긋나면(돌아 나가는 곳) 약도에 버스를 그리지 않는다
   const facing = (p, go) => {
     if (!p || !p.r || !go) return p;
@@ -509,7 +560,7 @@
   // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
   function toApp(res, startLabel) {
     const legs = [], L = res.legs;
-    let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0, walkEndMap = null;
+    let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0, walkEndMap = null, walkOut = null;
     for (let i = 0; i < L.length; i++) {
       const l = L[i];
       if (l.mode === 'walk' && !l.toBus && l.map) l.meters = l.map.m; // 약도가 있으면 걷는 길로 잰 거리
@@ -519,6 +570,12 @@
       }
       if (l.mode === 'walk') {
         if (i === 0 && !l.toBus) { start = stName(l.station).replace(/역$/, ''); walkStartM = l.meters; walkBefore = null; continue; } // 출발 정류장 옆 역으로 걸어감
+        if (i === L.length - 1 && l.toBus) { // 지하철에서 내려 목적지 정류장까지 걸어감: 나갈 출구와 약도 (역으로 걷는 것이 아니다)
+          const e = l.map && bestExit(l.map), s = D.stops[l.at];
+          walkEndM = l.map ? l.map.m : l.meters;
+          walkOut = { stop: l.stop, station: l.station, no: e ? e[0] : l.exit ? l.exit[0] : '', map: e ? { ...l.map, e: [e], station: l.station, others: [] } : null, place: s.place || null };
+          continue;
+        }
         if (i === L.length - 1) { walkEndM = l.meters; walkEndMap = backWalk(l, L[i - 1]); if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
         walkBefore = l; continue;
       }
@@ -557,8 +614,8 @@
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
       legs.push(leg); walkBefore = null;
     }
-    return { start, legs, walkEnd, walkEndM, walkEndMap, walkStartM };
+    return { start, legs, walkEnd, walkEndM, walkEndMap, walkStartM, walkOut };
   }
 
-  window.BUS = { load, lookup, find, sameExit, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
+  window.BUS = { load, lookup, find, trip, sameExit, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
 })();
