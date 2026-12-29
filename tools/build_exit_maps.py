@@ -261,7 +261,9 @@ def same_exits(cand, chosen, fixed):
 def main():
     net = Net(sys.argv[1])
     osm = load('tools/source/subway-entrances-osm.json')['e']
-    stations = load('data/bus/station-stops.json')['stations']
+    linked = load('data/bus/station-stops.json')
+    # more: 앱이 견주어 볼 때만 쓰는 정류장 (tools/add_exit_stops.py)
+    stations = {k: [v[0], v[1], v[2] + [x[:3] for x in linked.get('more', {}).get(k, [])], *v[3:]] for k, v in linked['stations'].items()}
     exits = load('data/bus/stop-exits.json')['stations']
     stops = {r: load(f'data/bus/{f}.json')['stops'] for r, f in (('s', 'seoul'), ('i', 'incheon'), ('g', 'gyeonggi'))}
     centers = {norm(k): xy(v[1] / 1e5, v[0] / 1e5) for k, v in stations.items()}

@@ -64,7 +64,9 @@ def named_exit(stop, station):
 def main():
     osm = load('tools/source/subway-entrances-osm.json')['e']
     exits = load('data/exits.json')
-    stations = load('data/bus/station-stops.json')['stations']
+    linked = load('data/bus/station-stops.json')
+    # more: 앱이 견주어 볼 때만 쓰는 정류장 (tools/add_exit_stops.py)
+    stations = {k: [v[0], v[1], v[2] + [x[:3] for x in linked.get('more', {}).get(k, [])], *v[3:]] for k, v in linked['stations'].items()}
     stops = {r: load(f'data/bus/{f}.json')['stops'] for r, f in (('s', 'seoul'), ('i', 'incheon'), ('g', 'gyeonggi'))}
 
     valid, listed, work = defaultdict(set), defaultdict(set), defaultdict(set)
