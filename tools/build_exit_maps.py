@@ -21,6 +21,7 @@
    두 출구 중 하나가 60m 넘게 못하거나 더 많이 건너면 나은 쪽만 남긴다.
 8. 갈 때와 올 때 같은 출구 (사용자 요청 12-27): 같은 역의 다른 정류장과 출구를 맞출 때 쓸 출구를 o 에 더 둔다.
    검사를 모두 통과하고, 두 정류장을 합쳐 횡단보도를 더 건너지 않고 SAME_M 넘게 더 걷지 않는 것만 (앱의 sameExit 와 같은 규칙).
+9. WISH: 사용자가 출구를 정해 준 곳은 위 검사만 통과하면 더 짧은 출구가 있어도 그 출구만 쓴다 (o도 두지 않는다).
 결과: maps["역키|지역+정류장 index"] = {m: 걷는 m, e: [[출구, 길, 횡단보도들]], o: 맞출 때만 쓰는 출구들(e와 같은 꼴), i: 길 가운데 정류장이면 1, t: 그쪽 역, b: 둘레 길}
 길은 정류장을 0,0으로 한 m 단위 [동, 북, 동, 북, …].
 """
@@ -32,6 +33,8 @@ from build_stop_exits import ROOT, load, named_exit, norm
 
 EXIT_SNAP, STOP_SNAP, ALT_M, ALT_DIFF, XING_CHECK, MIN_M, ISLAND_M = 20, 15, 6, 40, 15, 50, 400
 SAME_M = 150  # 갈 때와 올 때를 합쳐 이만큼까지는 더 걸어도 같은 출구로
+# 논현역 ↔ 신사역 가운데 정류장 22016·22015는 왕복 모두 9번 출구 (사용자 결정 12-29). 8번과 거리·횡단보도 수가 거의 같다: 208m·310m, 저마다 1번
+WISH = {('논현', 's5731'): '9', ('논현', 's5477'): '9'}
 BAD_FLAGS = ('지하철네트워크', '교량', '터널', '육교')
 KX, KY = 88200, 111000
 
@@ -103,6 +106,7 @@ class Net:
         find = lambda k: next(f for f in glob.glob(os.path.join(src, '*')) if k in os.path.basename(f))
         read = lambda f: csv.DictReader(open(f, encoding='cp949'))
         cross = {r['링크 ID'] for r in read(find('대로변')) if r['링크 WKT']}
+        same = {}
         self.line, self.ends, self.cross, self.adj, self.grid = {}, {}, set(), defaultdict(list), Grid()
         for r in read(find('도보')):
             if r['노드링크 유형'] != 'LINK' or r['링크 유형 코드'][:1] != '1' or any(r[f] == '1' for f in BAD_FLAGS):
@@ -110,7 +114,8 @@ class Net:
             i, ln = r['링크 ID'], wkt(r['링크 WKT'])
             if len(ln) < 2:
                 continue
-            a, b = r['시작노드 ID'], r['종료노드 ID']
+            # 구 경계에서는 똑같은 자리에 노드가 둘이라 길이 끊겨 있다 (예: 논현역 앞 횡단보도). 좌표가 같으면 한 노드로 본다
+            a, b = (same.setdefault((round(p[0], 1), round(p[1], 1)), n) for p, n in ((ln[0], r['시작노드 ID']), (ln[-1], r['종료노드 ID'])))
             self.line[i], self.ends[i] = ln, (a, b)
             self.adj[a].append(i); self.adj[b].append(i)
             self.grid.add(ln, i)
@@ -331,6 +336,12 @@ def main():
                 w = min(range(2), key=lambda k: cost(got[k]))
                 if cost(got[1 - w]) > cost(got[w]) + 60 or len(got[0][1][2]) != len(got[1][1][2]):
                     nos, got = [nos[w]], [got[w]]; single += 1
+            wish = WISH.get((key, sid))
+            if wish:
+                g = one(wish)
+                if isinstance(g, str):
+                    raise SystemExit(f'정해 준 출구를 쓸 수 없음: {key} {sid} {wish}번 {g}')
+                nos, got = [wish], [g]
             m = max(g[1][0] for g in got)
             if m < MIN_M and not any(g[1][2] for g in got):
                 why['가까워서 필요 없음'] += 1; continue
@@ -356,7 +367,7 @@ def main():
     for key, cand in verified.items():
         fixed = {n for sid, (no, _, *no2) in exits[key].items() if sid not in cand for n in (no, *no2)}
         for sid, ns in same_exits(cand, {sid: [e[0] for e in out[f'{key}|{sid}']['e']] for sid in cand}, fixed).items():
-            if ns:
+            if ns and (key, sid) not in WISH:
                 out[f'{key}|{sid}']['o'] = [cand[sid][n][2] for n in ns]
     note = ('출구→정류장 약도. tools/build_exit_maps.py. 서울특별시 열린데이터광장 OA-21208·OA-21209·OA-23081, '
             'exits (c) OpenStreetMap contributors, ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/')
