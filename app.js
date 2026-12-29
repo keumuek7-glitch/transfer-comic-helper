@@ -236,17 +236,21 @@ function endStation(way) {
   return m && !/ 정류장$/.test(m[1]) ? m[1] : '';
 }
 // 버스에서 내려 역으로 걸어가는 곳: 내리기와 걷기를 한 컷·한 통으로 (사용자 요청 12-27 "올때 3번과 4번 통합하여 한 장으로")
-// 돌려주는 값: {to: 역 이름, line, map} 또는 null
+// 돌려주는 값: {to: 역 이름, line, map, no: 들어갈 출구} 또는 null
 function walkAfter(way, legs, i) {
   const leg = legs[i], next = legs[i + 1];
   if (!LINE_BY_ID[leg.line].bus) return null;
-  if (next) return !LINE_BY_ID[next.line].bus && /^내려서 /.test(next.walkIn || '') ? { to: bare(next.board || way.start), line: next.line, map: next.walkMap && next.walkMap.map } : null;
+  if (next) return !LINE_BY_ID[next.line].bus && /^내려서 /.test(next.walkIn || '') ? { to: bare(next.board || way.start), line: next.line, map: next.walkMap && next.walkMap.map, no: next.walkNo } : null;
   const st = endStation(way);
-  return st ? { to: bare(st), map: way.walkEndMap && way.walkEndMap.map } : null;
+  return st ? { to: bare(st), map: way.walkEndMap && way.walkEndMap.map, no: way.walkEndNo } : null;
 }
-// 정류장과 역 이름이 같으면 이름은 한 번만
-function offWalkText(stop, { to, line, map }) {
+// 정류장과 역 이름이 같으면 이름은 한 번만. 들어갈 출구를 알면 번호도 말한다: 문자만 보내면 약도의 번호가 전해지지 않는다 (사용자 요청 12-29)
+function offWalkText(stop, { to, line, map, no }) {
   const ko = I18N.msg === 'ko', name = ko ? withYeok(to, LINE_BY_ID[line] || {}) : stFull(to, line), same = bare(stop) === to;
+  if (no) {
+    if (same) return M(crosses(map) ? '{x} 내려서 횡단보도 건너 {n}번 출구로 가요' : '{x} 내려서 {n}번 출구로 걸어가요', { x: ko ? stop : name, n: no });
+    return M(crosses(map) ? '{x} 내려서 횡단보도 건너 {y} {n}번 출구로 가요' : '{x} 내려서 {y} {n}번 출구로 걸어가요', { x: stop, y: name, n: no });
+  }
   if (same) return M(crosses(map) ? '{x} 내려서 횡단보도 건너가요' : '{x} 내려서 역으로 걸어가요', { x: ko ? stop : name });
   return ko ? `${stop} 내려서 ${crosses(map) ? '횡단보도 건너 ' : ''}${name}${euro(name)} ${crosses(map) ? '' : '걸어'}가요`
     : M(crosses(map) ? '{x} 내려서 횡단보도 건너 {y}로 가요' : '{x} 내려서 {y}로 걸어가요', { x: stop, y: name });
@@ -699,8 +703,8 @@ function findRouteBus() {
   if (!way) { toast(T('두 곳을 잇는 길을 찾지 못했어요. 다른 역이나 정류장으로 해 보세요.')); return; }
   dropOldExits();
   const G = BUS.toApp(way.go, a.label), K = BUS.toApp(way.back, b.label);
-  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkStartM: G.walkStartM, walkOut: G.walkOut, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
-  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkStartM: K.walkStartM, walkOut: K.walkOut, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
+  state.go = { start: G.start, legs: G.legs, walkEnd: G.walkEnd, walkEndM: G.walkEndM, walkEndMap: G.walkEndMap, walkEndNo: G.walkEndNo, walkStartM: G.walkStartM, walkOut: G.walkOut, place: state.go.place || '', exit: state.go.exit || '', note: state.go.note || '', pickPlace: state.go.pickPlace || '' };
+  state.back = { start: K.start, legs: K.legs, walkEnd: K.walkEnd, walkEndM: K.walkEndM, walkEndMap: K.walkEndMap, walkEndNo: K.walkEndNo, walkStartM: K.walkStartM, walkOut: K.walkOut, place: state.back.place || '집', exit: state.back.exit || '', note: state.back.note || '', pickPlace: state.back.pickPlace || '' };
   state.from = $('#f-from').value; state.to = $('#f-to').value;
   renderForm(); save();
   renderSummary();
