@@ -15,7 +15,7 @@
   const NIGHT = /^N\d|^[A-Z]?\d[\d-]*N$|심야|올빼미|새벽|출근|퇴근|예약/;
   const REGION = { s: '서울', i: '인천', g: '경기' };
   // 자료 파일 버전: 자료를 다시 만들면 올린다(휴대폰에 남은 옛 파일과 섞이지 않게)
-  const DATA_V = '20261229c';
+  const DATA_V = '20261229d';
   let D = null;
   let loading = null;
 
@@ -302,7 +302,7 @@
         close();
         const g = how.fromStop != null ? how.fromStop : p[0] === 'W' ? +p[1] : (path[i - 1] && path[i - 1].s.startsWith('B|') ? D.routes[+path[i - 1].s.split('|')[1]].seq[+path[i - 1].s.split('|')[2]] : null);
         legs.push({ mode: 'walk', station: R.name(how.station), stop: g != null ? D.stops[g].name : '', meters: Math.round(how.walk), toBus: p[0] === 'W', at: g, cross: D.moreCross.get(`${how.station}|${g}`),
-          exit: (p[0] === 'W' && D.stopExit.get(`${how.station}|${g}`)) || null, map: D.stopMap.get(`${how.station}|${g}`) || null });
+          exit: D.stopExit.get(`${how.station}|${g}`) || null, map: D.stopMap.get(`${how.station}|${g}`) || null });
       }
       if (p[0] === 'T') {
         const [, id, line, fromId] = p;
@@ -411,7 +411,7 @@
   // 두 정류장을 합쳐 횡단보도를 더 건너지 않고 SAME_M 넘게 더 걷지 않을 때만. 아니면 저마다 나은 출구를 그대로 쓴다. (자료: tools/build_exit_maps.py 규칙 8)
   const SAME_M = 150;
   function sameExit(go, back) {
-    const walks = (r, toBus) => (r ? r.legs.filter(l => l.mode === 'walk' && l.station && l.toBus === toBus && (l.map || (toBus && l.exit))) : []);
+    const walks = (r, toBus) => (r ? r.legs.filter(l => l.mode === 'walk' && l.station && l.toBus === toBus && (l.map || l.exit)) : []);
     // 그 정류장에서 쓸 수 있는 출구들: 가장 나은 출구보다 더 건너는 횟수(x)와 더 걷는 거리(m). 약도가 없으면 번호만 안다
     const options = l => {
       if (!l.map) return [l.exit[0], l.exit[2]].filter(Boolean).map(no => ({ no, x: 0, m: 0 }));
@@ -424,7 +424,7 @@
       else l.map = { ...l.map, e: [o.e] };
     };
     for (const [out, home] of [[go, back], [back, go]]) for (const a of walks(out, true)) {
-      const b = walks(home, false).find(l => l.station === a.station && l.map);
+      const b = walks(home, false).find(l => l.station === a.station);
       if (!b) continue;
       const both = options(a).flatMap(p => options(b).filter(q => q.no === p.no).map(q => ({ p, q, x: p.x + q.x, m: p.m + q.m })))
         .filter(c => c.x <= 0 && c.m <= SAME_M).sort((c, d) => c.x - d.x || c.m - d.m)[0];
@@ -503,6 +503,8 @@
   }
   const mapPlace = (m, go) => (m && m.i ? midPlace(bestExit(m)[2].slice(-1)[0], go) : null);
   const spotPlace = (s, go) => (s && s.r === 'm' && s.w ? midPlace(s.w[1][0], go) : null);
+  // 버스에서 내려 들어갈 출구 번호: 약도의 출구, 약도가 없으면 갈 때와 같은 출구 자료. 모르면 ''
+  const inExit = w => (w.map ? bestExit(w.map)[0] : w.exit ? w.exit[0] : '');
   const backWalk = (w, bus) => (w.map && bus && bus.mode === 'bus' ? { map: { ...w.map, e: [bestExit(w.map)], station: w.station, others: [], back: true }, ars: bus.offArs || '', place: facing(bus.offPlace, bus.offGo) || mapPlace(w.map, bus.offGo), busNo: bus.busNo, lineId: busType(bus.reg, bus.busNo, bus.type) } : null);
   // 버스 행선지(만화·문자에 쓰는 방면): 가는 쪽 끝 정류장(회차 전에 타면 회차 정류장, 지나서 타면 종점).
   // 서울은 회차 정류장이 추정값이라, 내릴 곳부터 그 끝까지 실제로 서는 지하철역(큰 역 먼저, 가장 먼 곳)을 앞세운다.
@@ -560,7 +562,7 @@
   // 계산 결과 → 앱의 갈 때/올 때 구간 형식 {start, legs, walkEnd}
   function toApp(res, startLabel) {
     const legs = [], L = res.legs;
-    let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0, walkEndMap = null, walkOut = null;
+    let start = plain(startLabel), walkBefore = null, walkEnd = '', walkEndM = 0, walkStartM = 0, walkEndMap = null, walkEndNo = '', walkOut = null;
     for (let i = 0; i < L.length; i++) {
       const l = L[i];
       if (l.mode === 'walk' && !l.toBus && l.map) l.meters = l.map.m; // 약도가 있으면 걷는 길로 잰 거리
@@ -576,7 +578,7 @@
           walkOut = { stop: l.stop, station: l.station, no: e ? e[0] : l.exit ? l.exit[0] : '', map: e ? { ...l.map, e: [e], station: l.station, others: [] } : null, place: s.place || null };
           continue;
         }
-        if (i === L.length - 1) { walkEndM = l.meters; walkEndMap = backWalk(l, L[i - 1]); if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
+        if (i === L.length - 1) { walkEndM = l.meters; walkEndMap = backWalk(l, L[i - 1]); walkEndNo = inExit(l); if (l.meters >= 30) walkEnd = `${stName(l.station)}까지 약 ${l.meters}m 걸어요`; continue; }
         walkBefore = l; continue;
       }
       if (l.mode === 'subway') {
@@ -584,6 +586,7 @@
         delete leg.mode;
         if (walkBefore) leg.walkM = walkBefore.meters; // 소요 시간 어림용
         if (walkBefore && walkBefore.meters >= 30) leg.walkIn = `내려서 ${stName(walkBefore.station)}까지 약 ${walkBefore.meters}m 걸어요`;
+        if (walkBefore) leg.walkNo = inExit(walkBefore);
         if (walkBefore) leg.walkMap = backWalk(walkBefore, L[i - 1] === walkBefore ? L[i - 2] : null);
         // 지하철을 탄 역(걷기 다음이면 그 역)
         leg.board = walkBefore ? walkBefore.station.replace(/역$/, '') : (legs.length ? legs[legs.length - 1].off : start);
@@ -614,7 +617,7 @@
         : `${walkBefore.fromName} 정류장에서 ${l.board} 정류장까지 약 ${walkBefore.meters}m 걸어요`;
       legs.push(leg); walkBefore = null;
     }
-    return { start, legs, walkEnd, walkEndM, walkEndMap, walkStartM, walkOut };
+    return { start, legs, walkEnd, walkEndM, walkEndMap, walkEndNo, walkStartM, walkOut };
   }
 
   window.BUS = { load, lookup, find, trip, sameExit, toApp, busType, shortStop, get data() { return D; }, labels: () => (D ? [...D.labels.keys()] : []) };
