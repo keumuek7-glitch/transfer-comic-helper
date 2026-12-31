@@ -361,8 +361,12 @@ function seqLabel(kind) {
   const n = seqCount(kind), i = seqIdx[kind], w = kind === 'comic' ? '만화' : '문자';
   if (!n) { b.textContent = T(`${w} 한 컷씩 보내기`); return; }
   b.textContent = i >= n ? (I18N.ui === 'ko' ? `${w} ` : '') + T('{n}컷 다 보냈어요 (다시 보내려면 누르기)', { n }) : i === 0 ? T(`${w} 한 컷씩 보내기 ({i}/{n})`, { i: 1, n }) : T(`${w} 다음 컷 보내기 ({i}/{n})`, { i: i + 1, n });
-  // 어느 방향 것을 보낼 차례인지 보내는 사람에게 알린다
-  if (i < n) b.textContent += ` · ${T((kind === 'text' ? i < textsGo : panelsMade[i].way === 'go') ? '갈 때' : '올 때')}`;
+  // 갈 때·올 때 컷 수를 늘 함께 보여 주고, 지금 보낼 차례인 쪽에 ▶를 붙인다
+  if (i < n) {
+    const go = kind === 'text' ? textsGo : panelsMade.filter(p => p.way === 'go').length;
+    const part = (name, count, now) => count ? `<span class="${now ? 'now' : ''}">${now ? '▶ ' : ''}${esc(T('{x} {n}컷', { x: T(name), n: count }))}</span>` : '';
+    b.insertAdjacentHTML('beforeend', `<small class="ways">${[part('갈 때', go, i < go), part('올 때', n - go, i >= go)].filter(Boolean).join(' + ')}</small>`);
+  }
   b.classList.toggle('done', i >= n);
 }
 async function sendText(text, pcMsg) {

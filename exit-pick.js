@@ -50,6 +50,9 @@ function renderExitPick() {
     box.innerHTML = `<b class="pick-title">${title}</b><div class="pick-list">${rows}</div>`;
     box.querySelector('.pick-list').scrollTop = top;
   }
+  // 갈 때·올 때 모두 버스 정류장에서 끝나면 고를 출구가 없으므로 칸 전체를 숨긴다
+  const ask = document.querySelector('.exit-ask');
+  if (ask) ask.hidden = ![...ask.querySelectorAll('.exit-pick')].some(b => b.innerHTML);
 }
 // 출구를 누르면 고르고, 고른 것을 다시 누르면 뺀다
 document.addEventListener('click', e => {
