@@ -11,13 +11,20 @@ let state = {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// 경로가 든 주소(#r=…)로 열면 그 경로를 바로 저장하고 주소 뒷부분은 뗀다.
+// 그대로 두면 새로고침할 때 옛 경로로 돌아가고, 같은 주소를 다시 눌러도 바뀌지 않는다.
+const OPENED_HASH = location.hash.startsWith('#r=') ? location.hash : '';
+// 앱이 이미 열린 화면에서 누르면 브라우저가 새로 읽지 않으므로 직접 다시 읽는다
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#r=')) location.reload(); });
+
 function load() {
   try {
-    const fromHash = location.hash.startsWith('#r=') ? JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))) : null;
+    const fromHash = OPENED_HASH ? JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(3))))) : null;
     const saved = fromHash || JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved && saved.go && saved.back) state = saved;
     // 출구 번호·갈 곳을 넣는 칸을 없앴으므로, 예전에 저장된 값은 지운다(지울 방법이 없이 만화에 남지 않게)
     for (const w of [state.go, state.back]) { w.exit = ''; w.note = ''; w.pickPlace = ''; }
+    if (fromHash && state === fromHash) { save(); history.replaceState(null, '', location.pathname + location.search); }
   } catch (e) { /* 저장값이 깨졌으면 빈 값으로 */ }
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -499,7 +506,7 @@ if (IN_KAKAO) {
   try { if (!sessionStorage.getItem('tc-ext')) { sessionStorage.setItem('tc-ext', '1'); setTimeout(openExternal, 300); } } catch (e) {}
 }
 function openExternal() {
-  location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+  location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href.split('#')[0] + OPENED_HASH);
 }
 async function tryShare(files) {
   // 노트북·PC의 공유 창(윈도우는 마이크로소프트 계정 요구)에는 카카오톡이 없어서 쓰지 않는다
